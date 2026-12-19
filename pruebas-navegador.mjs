@@ -104,6 +104,18 @@ class ProtocoloChrome {
   }
 }
 
+async function abrirPestana(puerto, url) {
+  const objetivo = await (await fetch(`http://127.0.0.1:${puerto}/json/new?${encodeURIComponent(url)}`, {
+    method: 'PUT',
+  })).json();
+  const socket = new WebSocket(objetivo.webSocketDebuggerUrl);
+  await new Promise((resolver, rechazar) => {
+    socket.addEventListener('open', resolver, { once: true });
+    socket.addEventListener('error', rechazar, { once: true });
+  });
+  return { protocolo: new ProtocoloChrome(socket), id: objetivo.id };
+}
+
 test('interfaz: guardado, recarga, importacion, grupo, teclado y accesibilidad', { timeout: 120000 }, async (t) => {
   const chrome = chromeDisponible();
   assert.ok(chrome, 'Chrome o Edge no esta instalado; fija CHROME_BIN');
@@ -154,15 +166,7 @@ test('interfaz: guardado, recarga, importacion, grupo, teclado y accesibilidad',
       throw new Error(error.message + (errorChrome ? '\n' + errorChrome : ''), { cause: error });
     });
     const url = `http://127.0.0.1:${puertoWeb}/index.html`;
-    const objetivo = await (await fetch(`http://127.0.0.1:${puerto}/json/new?${encodeURIComponent(url)}`, {
-      method: 'PUT',
-    })).json();
-    const socket = new WebSocket(objetivo.webSocketDebuggerUrl);
-    await new Promise((resolver, rechazar) => {
-      socket.addEventListener('open', resolver, { once: true });
-      socket.addEventListener('error', rechazar, { once: true });
-    });
-    protocolo = new ProtocoloChrome(socket);
+    ({ protocolo } = await abrirPestana(puerto, url));
     await protocolo.enviar('Page.enable');
     await protocolo.enviar('Runtime.enable');
     await esperar(() => protocolo.evaluar('document.readyState === "complete" && !!document.querySelector("#tipo-sala option")'), 'la pagina');
@@ -416,6 +420,45 @@ test('interfaz: guardado, recarga, importacion, grupo, teclado y accesibilidad',
       })()`);
       assert.match(await protocolo.evaluar('document.querySelector("#estado").textContent'), /otro nombre/);
       assert.equal(await protocolo.evaluar('JSON.parse(localStorage.getItem("selector-asientos:mapas"))["Oficial navegador"].revisionFisica.numero'), 1);
+    });
+
+    await t.test('otra pestana no puede sobrescribir una revision congelada mientras editaba su borrador', async () => {
+      const nombre = 'Revision entre pestanas';
+      const clave = JSON.stringify('mapa:' + nombre);
+      const mapaGuardado = `leerAlmacen()[${JSON.stringify(nombre)}]`;
+      await protocolo.evaluar(`redibujar('mixta-ninguno'); cambiarModo('editor');
+        campoNombre.value = ${JSON.stringify(nombre)}; document.querySelector('#guardar-mapa').click();`);
+      const borrador = await protocolo.evaluar(mapaGuardado);
+      assert.equal(borrador.revisionFisica.estado, 'borrador');
+
+      const { protocolo: segunda, id } = await abrirPestana(puerto, url);
+      try {
+        await esperar(() => segunda.evaluar(`document.readyState === 'complete' &&
+          typeof TIPOS_DE_SALA !== 'undefined' && Boolean(TIPOS_DE_SALA[${clave}])`), 'el borrador en la segunda pestana');
+        await segunda.evaluar(`redibujar(${clave}); cambiarModo('editor');
+          window.confirm = () => true;`);
+        await protocolo.evaluar('document.querySelector("#publicar-revision").click()');
+        const publicada = await protocolo.evaluar(mapaGuardado);
+        assert.equal(publicada.revisionFisica.estado, 'publicada');
+        assert.equal(await segunda.evaluar('TIPOS_DE_SALA[tipoActual].revisionFisica.estado'), 'borrador');
+
+        const importar = `importarMapa(new File([${JSON.stringify(JSON.stringify(borrador))}], 'borrador.json'))`;
+        for (const [operacion, accion] of [
+          ['guardar', 'document.querySelector("#guardar-mapa").click()'],
+          ['importar', importar],
+          ['congelar', 'document.querySelector("#publicar-revision").click()'],
+        ]) {
+          await segunda.evaluar('document.querySelector("#estado").textContent = ""');
+          await segunda.evaluar(accion);
+          assert.deepEqual(await segunda.evaluar(mapaGuardado), publicada, operacion);
+          assert.match(await segunda.evaluar('document.querySelector("#estado").textContent'), /otro nombre/);
+          assert.equal(await segunda.evaluar('modo'), 'editor');
+        }
+        assert.deepEqual(segunda.excepciones, []);
+      } finally {
+        segunda.socket.close();
+        await fetch(`http://127.0.0.1:${puerto}/json/close/${id}`);
+      }
     });
 
     await t.test('niveles conservan seleccion y vista; editar y guardar tres pisos no mezcla geometria', async () => {
