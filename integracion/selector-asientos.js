@@ -7805,6 +7805,23 @@ function escribirAlmacen(mapas) {
   }
 }
 
+// Otra pestana puede haber congelado el mapa desde que se cargo el selector.
+// undefined cancela la operacion; null permite los flujos sin almacenamiento.
+function leerDestinoDeMapa(nombre, confirmar = false) {
+  const local = TIPOS_DE_SALA[claveDeMapa(nombre)];
+  const almacen = leerAlmacen();
+  if (local?.revisionFisica?.estado === 'publicada' || almacen?.[nombre]?.revisionFisica?.estado === 'publicada') {
+    anunciar('La revisión publicada se conserva. Usa otro nombre.');
+    return;
+  }
+  if (confirmar && (local || almacen?.[nombre])) {
+    if (!confirm('Ya hay un mapa llamado «' + nombre + '». ¿Sobrescribirlo?')) return;
+    // El almacen puede haber cambiado mientras el dialogo estaba abierto.
+    return leerDestinoDeMapa(nombre);
+  }
+  return almacen;
+}
+
 // Las opciones salen de TIPOS_DE_SALA, agrupadas; «Mis mapas» al final y por nombre.
 function construirSelector(valor) {
   selector.textContent = '';
@@ -7833,17 +7850,13 @@ function guardarMapa() {
     campoNombre.focus();
     return;
   }
-  const almacen = leerAlmacen();
-  if (!almacen) {
+  const clave = claveDeMapa(nombre);
+  const almacen = leerDestinoDeMapa(nombre, clave !== tipoActual);
+  if (almacen === undefined) return;
+  if (almacen === null) {
     anunciar('Este navegador no permite guardar mapas aquí. Usa «Exportar JSON».');
     return;
   }
-  const clave = claveDeMapa(nombre);
-  if (TIPOS_DE_SALA[clave]?.revisionFisica?.estado === 'publicada') {
-    anunciar('La revisión publicada se conserva. Guarda el borrador con otro nombre.'); return;
-  }
-  if (TIPOS_DE_SALA[clave] && clave !== tipoActual &&
-      !confirm('Ya hay un mapa llamado «' + nombre + '». ¿Sobrescribirlo?')) return;
   const nivelAntes = salaActual.nivel;
   const mapa = mapaDesdePlano(nombre, planoEditable(), new Date().toISOString(), idsActuales());
   almacen[nombre] = mapa;
@@ -7871,16 +7884,15 @@ function descargarDocumento(dato, nombre) {
 
 document.getElementById('publicar-revision').addEventListener('click', () => {
   const nombre = campoNombre.value.trim() || TIPOS_DE_SALA[tipoActual].nombre;
-  if (TIPOS_DE_SALA[claveDeMapa(nombre)]?.revisionFisica?.estado === 'publicada') {
-    anunciar('Ese nombre identifica una revisión publicada. Usa otro nombre.'); return;
-  }
+  if (leerDestinoDeMapa(nombre) === undefined) return;
   const candidato = mapaDesdePlano(nombre, planoEditable(), new Date().toISOString(), idsActuales());
   const resultado = publicarRevisionFisica(candidato);
   salaActual = generarPlano(tipoActual, planos[tipoActual]); dibujarTodo();
   if (resultado.errores) { anunciar('No se congeló la revisión: ' + resultado.errores.slice(0, 3).join('; ') + '.'); return; }
   if (!confirm('Congelar la revisión ' + candidato.revisionFisica.numero + ' con ' + resultado.catalogo.lugares.length +
       ' lugares. Sus IDs y ubicación quedarán cerrados; para editar crearás otra revisión. ¿Continuar?')) return;
-  const almacen = leerAlmacen();
+  const almacen = leerDestinoDeMapa(nombre);
+  if (almacen === undefined) return;
   if (almacen) { almacen[nombre] = resultado.mapa; if (!escribirAlmacen(almacen)) { anunciar('No se pudo guardar la revisión. Exporta el borrador y vuelve a intentar.'); return; } }
   const clave = registrarMapa(resultado.mapa);
   historiales[tipoActual].marcarGuardado(); delete planos[clave]; delete historiales[clave];
@@ -7983,11 +7995,8 @@ async function importarMapa(archivo) {
     return;
   }
   const clave = claveDeMapa(mapa.nombre);
-  if (TIPOS_DE_SALA[clave]?.revisionFisica?.estado === 'publicada') {
-    anunciar('No se sobrescribe una revisión publicada. Usa otro nombre para importar el borrador.'); return;
-  }
-  if (TIPOS_DE_SALA[clave] && !confirm('Ya hay un mapa llamado «' + mapa.nombre + '». ¿Sobrescribirlo?')) return;
-  const almacen = leerAlmacen();
+  const almacen = leerDestinoDeMapa(mapa.nombre, true);
+  if (almacen === undefined) return;
   const guardado = Boolean(almacen) && ((almacen[mapa.nombre] = mapa), escribirAlmacen(almacen));
   registrarMapa(mapa);
   delete planos[clave];

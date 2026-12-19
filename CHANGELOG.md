@@ -4,7 +4,21 @@ Cambios notables del proyecto, del más reciente al más antiguo. El formato sig
 [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/). El proyecto aún no usa números de
 versión: cada entrada se identifica por fecha y pull request.
 
-## Sin publicar — Documentación conciliada y cierre de auditoría
+## Sin publicar — Proteger revisiones congeladas entre pestañas
+
+Rama `claude/proteger-revisiones-congeladas`.
+
+- Guardar, importar y congelar consultan el almacenamiento compartido del navegador y rechazan
+  nombres que identifican una revisión ya congelada, aunque la pestaña aún muestre el borrador.
+- La prueba de navegador abre dos pestañas y verifica que las tres acciones conservan el mapa
+  congelado y muestran un aviso en el editor.
+- Verificado: 234 pruebas de lógica y 45 de navegador. El recorrido nuevo falla al guardar con la
+  entrega anterior y pasa con la corrección.
+
+## 2026-10-14 — PR #68: Documentación conciliada y cierre de auditoría
+
+[PR #68](https://github.com/jonathancr29/selector-asientos/pull/68), fusionado en `main` con el
+commit `b77e3d4`.
 
 Rama `claude/cierre-auditoria`.
 

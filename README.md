@@ -810,8 +810,10 @@ antes de exportar un catálogo oficial. Una etiqueta repetida se rechaza sin apl
 **Revisiones.** *Congelar y exportar revisión* valida el catálogo y entrega un mapa cerrado con
 ID del recinto, número de revisión y comprobación local de integridad. Al abrirlo, la edición
 queda cerrada; *Crear nueva revisión en borrador* conserva la anterior y sus IDs para continuar.
-El borrador se guarda con otro nombre. La comprobación detecta cambios accidentales, no constituye
-una firma de seguridad. Esta publicación es local: aún no configura eventos en Sin Taquilla.
+Guardar, importar o congelar con el nombre de una revisión ya congelada pide otro nombre, incluso
+si la revisión se congeló en otra pestaña del mismo navegador. La comprobación de integridad
+detecta cambios accidentales, no constituye una firma de seguridad. Esta publicación es local:
+aún no configura eventos en Sin Taquilla.
 
 **Catálogo de lugares.** En *Mapa → Exportar lugares* se valida el diseño y se descarga un JSON
 con un registro por lugar: ID local estable, zona física, fila/butaca o mesa/lugar, etiqueta,

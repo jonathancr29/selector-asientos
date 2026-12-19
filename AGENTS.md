@@ -691,6 +691,10 @@ comentarios `// ----`.
   nulo: con uno normal, guardar un mapa llamado `__proto__` cambiaba su prototipo y el JSON lo perdía.
   Al eliminar, **no quites el mapa de la interfaz hasta que `escribirAlmacen` confirme la escritura**;
   si falla, el mapa seguiría en el navegador y reaparecería al recargar.
+- **El selector de mapas puede quedar desactualizado entre pestañas.** Antes de guardar, importar o
+  congelar con un nombre existente, `leerDestinoDeMapa` comprueba también el almacenamiento y repite
+  la lectura después de confirmar. Una pestaña que aún muestra un borrador no puede reemplazar la
+  revisión que ya se congeló en otra.
 - **`confirm` bloquea las pruebas automáticas:** en el navegador, sustitúyelo antes de guardar o
   importar sobre un nombre existente.
 - **`escalar` asigna el ancho exacto** en vez de multiplicar, para que el tope del zoom no falle por
