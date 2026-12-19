@@ -24,6 +24,46 @@ deshabilitar controles en el navegador no sustituye permisos.
 El editor conserva precios antiguos solo como antecedentes. No se escriben tarifas, estados,
 configuraciones ni credenciales del evento en el mapa o en `localStorage`.
 
+## Borrador de boletos
+
+En **Zonas y lugares → Boleto**, **Descargar boletos** genera un archivo de trabajo para
+asignar categorías por lugar. Para preparar un evento, parte de ese archivo del recinto
+guardado, conserva su revisión, indica la identidad del evento y sustituye las categorías
+de ejemplo. Puedes empezar con la lista de asignaciones vacía. **Abrir boletos** valida
+el archivo completo antes de reemplazar el borrador.
+
+```json
+{
+  "formato": "sintaquilla/borrador-boletos",
+  "version": 1,
+  "evento": {
+    "id": "evt_jazz",
+    "nombre": "Noche de jazz",
+    "moneda": "MXN",
+    "fecha": "18 abr 2027 · 20:00",
+    "revision": { "recintoId": "r-ejemplo", "numero": 1 }
+  },
+  "categorias": [
+    { "id": "vip", "nombre": "VIP", "activa": true, "precioCentavos": 120000 }
+  ],
+  "asignaciones": [
+    { "tipo": "lugar", "id": "luneta-A1", "categoriaId": "vip" }
+  ]
+}
+```
+
+La fecha es texto opcional. El catálogo admite hasta 20 categorías con las reglas de precio
+e identidad del evento y al menos una activa. Cada ID de lugar debe existir en la revisión
+abierta y aparecer como máximo una vez, vinculado a una categoría activa. La exportación
+recorre los lugares vigentes de todos los niveles. Los bloqueos u ocupaciones suspenden
+la edición y la simulación del lugar sin borrar su asignación anterior.
+
+Este archivo puede tener lugares sin asignar. No se entrega a la API de compra. Para usar
+las asignaciones en un evento real, el anfitrión debe validar permisos, revisión publicada
+y huella, cotejar identificadores y precios con su catálogo, y resolver cobertura, exclusiones,
+modalidades y disponibilidad antes de generar el snapshot de venta. El selector no envía
+este archivo al servidor.
+
 ## API pública del navegador
 
 El visor incluye exploración de zonas físicas: navega al nivel, encuadra y resalta sin elegir

@@ -51,6 +51,74 @@ assert.ok(!conComa, 'la parte sin DOM declara varios nombres en una sentencia:\n
 
 const cargar = () => new Function(fuente + '\nreturn { ' + declarados.join(', ') + ' };')();
 
+const revisionBoletos = { recintoId: 'sala-1', numero: 3 };
+const lugaresBoletos = ['libre', 'libre', 'bloqueada', 'ocupada', 'libre', 'libre'].map((estado, i) => ({ id: 'L' + i, estado }));
+const datosBoletos = () => ({
+  formato: 'sintaquilla/borrador-boletos', version: 1,
+  evento: { id: 'evt', nombre: 'Función', moneda: 'MXN', fecha: 'Mañana', revision: { ...revisionBoletos } },
+  categorias: [
+    { id: 'vip', nombre: 'VIP', activa: true, precioCentavos: 12345 },
+    { id: 'cor', nombre: 'Cortesía', activa: true, precioCentavos: 0 },
+    { id: 'ant', nombre: 'Anterior', activa: false, precioCentavos: 200 },
+  ],
+  asignaciones: [{ tipo: 'lugar', id: 'L0', categoriaId: 'vip' }, { tipo: 'lugar', id: 'L1', categoriaId: 'cor' }],
+});
+
+test('boletos: solo archivos parciales de la revision, con tipos validos y lugares unicos', () => {
+  const a = cargar();
+  const leer = d => a.leerBorradorBoletos(d, revisionBoletos, lugaresBoletos);
+  const dato = datosBoletos();
+  assert.deepEqual(a.documentoBoletos(leer(dato), lugaresBoletos), dato);
+  for (const modificar of [
+    d => d.formato = 'sintaquilla/evento-asientos', d => d.version++, d => delete d.evento,
+    d => delete d.evento.revision, d => d.evento.revision.numero++, d => d.evento.revision.recintoId = 'otra',
+    d => d.evento.id = '?', d => d.evento.nombre = ' ', d => d.evento.nombre = null,
+    d => d.evento.nombre = 'a'.repeat(181), d => d.evento.moneda = 'USD',
+    d => d.evento.fecha = {}, d => d.evento.fecha = 'a'.repeat(81),
+    d => d.categorias = null,
+    d => { d.asignaciones = []; d.categorias = Array.from({ length: 21 }, (_, i) => ({ ...d.categorias[0], id: 'vip' + i })); },
+    d => d.categorias.push(d.categorias[0]), d => d.categorias[0] = null,
+    d => d.categorias[2].id = '!', d => d.categorias[0].nombre = ' ', d => d.categorias[0].nombre = 8,
+    d => d.categorias[0].nombre = 'a'.repeat(81), d => d.categorias[0].activa = 1,
+    d => { d.asignaciones = []; d.categorias.forEach(c => c.activa = false); },
+    d => d.categorias[0].precioCentavos = -1, d => d.categorias[0].precioCentavos = 1.1,
+    d => d.categorias[0].precioCentavos = a.PRECIO_MAXIMO + 1, d => d.asignaciones = {},
+    d => d.asignaciones.push(d.asignaciones[0]), d => d.asignaciones[0].tipo = 'zona',
+    d => d.asignaciones[0].id = 'retirado', d => d.asignaciones[0].categoriaId = 'ant',
+    d => d.asignaciones[0].categoriaId = 'sin-tipo',
+  ]) {
+    const mal = datosBoletos();
+    modificar(mal);
+    assert.ok(leer(mal).motivo, String(modificar));
+  }
+  const exceso = { ...dato, asignaciones: Array.from({ length: a.BUTACAS_MAXIMAS + 1 },
+    (_, i) => ({ tipo: 'lugar', id: 'L' + i, categoriaId: 'vip' })) };
+  assert.ok(a.leerBorradorBoletos(exceso, revisionBoletos, exceso.asignaciones).motivo);
+});
+
+test('boletos: el lote calcula en centavos, omite ocupacion, bloqueo y otros niveles y conserva los IDs ajenos', () => {
+  const a = cargar();
+  const borrador = a.leerBorradorBoletos(datosBoletos(), revisionBoletos, lugaresBoletos);
+  const visibles = new Map(lugaresBoletos.slice(0, 5).map(b => [b.id, b]));
+  const seleccion = new Set(lugaresBoletos.map(b => b.id));
+  const previa = a.preverBoletos(borrador, visibles, seleccion, 'vip');
+  assert.deepEqual(previa, { cambios: ['L1', 'L4'], actuales: new Set(['vip', 'cor', null]),
+    omitidos: 3, reemplazos: 1, cantidad: 3, totalCentavos: 37035 });
+  const { asignaciones, ...efecto } = a.asignarBoletos(borrador, visibles, seleccion, 'vip');
+  assert.deepEqual(efecto, previa);
+  assert.deepEqual([...asignaciones], [['L0', 'vip'], ['L1', 'vip'], ['L4', 'vip']]);
+  assert.deepEqual([...borrador.asignaciones], [['L0', 'vip'], ['L1', 'cor']]);
+  for (const tipo of ['ant', 'inexistente', undefined]) assert.ok(a.asignarBoletos(borrador, visibles, seleccion, tipo).motivo);
+  const nuevo = { ...borrador, asignaciones };
+  assert.equal(a.asignarBoletos(nuevo, visibles, seleccion, 'vip').asignaciones, undefined);
+  const gratis = a.asignarBoletos(nuevo, visibles, new Set(['L0']), 'cor');
+  assert.equal(gratis.totalCentavos, 0);
+  assert.equal(gratis.asignaciones.get('L0'), 'cor');
+  const quitar = a.asignarBoletos(nuevo, visibles, new Set(['L1', 'L2']), null);
+  assert.deepEqual([...quitar.asignaciones], [['L0', 'vip'], ['L4', 'vip']]);
+  assert.deepEqual(a.documentoBoletos(nuevo, lugaresBoletos.slice(0, 1)).asignaciones, datosBoletos().asignaciones.slice(0, 1));
+});
+
 // Preparacion de casos: estos atajos no forman parte de la aplicacion entregada.
 const rejillaDePrueba = (api, { ancho, pasillos = 'ninguno' }) =>
   api.rejillaDeBloques(api.distribucionDePasillos(pasillos, ancho));

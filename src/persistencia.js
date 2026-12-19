@@ -76,7 +76,7 @@ function actualizarAforo(sala) {
   ].join(' · ');
 }
 
-function redibujar(tipo) {
+function redibujar(tipo, boletos = null) {
   if (eventoConectado && tipo !== tipoActual) { anunciar('El evento conserva su recinto y revisión.'); return; }
   zonaExplorada = null;
   palcoExplorado = null;
@@ -93,6 +93,7 @@ function redibujar(tipo) {
   salaActual = generarPlano(tipo, planos[tipo]);
   if (!planos[tipo]) planos[tipo] = planoDesdeSala(tipo, salaActual);
   if (!historiales[tipo]) historiales[tipo] = crearHistorial(fotoDelPlano());
+  if (boletos) boletosPorPlano.set(historiales[tipo], boletos);
   // Antes de dibujar: asi el DOM nace ya con la seleccion que sobrevive.
   const { ausentes, noLibres } = conciliarSeleccion(elegidas, butacas);
   completarMesasElegidas(elegidas, butacas);
@@ -111,7 +112,7 @@ function redibujar(tipo) {
 }
 
 window.addEventListener('beforeunload', (e) => {
-  if (!Object.values(historiales).some((h) => h.tieneCambios())) return;
+  if (!Object.values(historiales).some((h) => h.tieneCambios() || boletosPorPlano.get(h)?.historial.tieneCambios())) return;
   e.preventDefault();
   e.returnValue = '';
 });
@@ -154,7 +155,9 @@ function leerDestinoDeMapa(nombre, confirmar = false) {
     return;
   }
   if (confirmar && (local || almacen?.[nombre])) {
-    if (!confirm('Ya hay un mapa llamado «' + nombre + '». ¿Sobrescribirlo?')) return;
+    const pendiente = boletosPorPlano.get(historiales[claveDeMapa(nombre)])?.historial.tieneCambios();
+    if (!confirm('Ya hay un mapa llamado «' + nombre + '». ' +
+        (pendiente ? 'Se perderán sus boletos sin descargar. ' : '') + '¿Sobrescribirlo?')) return;
     // El almacen puede haber cambiado mientras el dialogo estaba abierto.
     return leerDestinoDeMapa(nombre);
   }
@@ -204,11 +207,14 @@ function guardarMapa() {
     return;
   }
   registrarMapa(mapa);
+  // Al guardar con otro nombre, el trabajo comercial acompana a la copia en memoria.
+  const boletos = boletosPorPlano.get(historiales[tipoActual]);
+  boletosPorPlano.delete(historiales[tipoActual]);
   historiales[tipoActual].marcarGuardado();
   delete planos[clave];   // lo guardado pasa a ser el punto de partida del mapa
   delete historiales[clave];
   construirSelector(clave);
-  redibujar(clave);
+  redibujar(clave, boletos);
   if (salaActual.niveles.some((n) => n.id === nivelAntes) && salaActual.nivel !== nivelAntes) cambiarNivelVista(nivelAntes);
   anunciar('Mapa «' + nombre + '» guardado en este navegador.');
 }
@@ -228,7 +234,9 @@ document.getElementById('publicar-revision').addEventListener('click', () => {
   const resultado = publicarRevisionFisica(candidato);
   salaActual = generarPlano(tipoActual, planos[tipoActual]); dibujarTodo();
   if (resultado.errores) { anunciar('No se congeló la revisión: ' + resultado.errores.slice(0, 3).join('; ') + '.'); return; }
-  if (!confirm('Congelar la revisión ' + candidato.revisionFisica.numero + ' con ' + resultado.catalogo.lugares.length +
+  const pendientes = boletosPorPlano.get(historiales[claveDeMapa(nombre)])?.historial.tieneCambios();
+  if (!confirm((pendientes ? 'Se perderán los boletos sin descargar. ' : '') +
+      'Congelar la revisión ' + candidato.revisionFisica.numero + ' con ' + resultado.catalogo.lugares.length +
       ' lugares. Sus IDs y ubicación quedarán cerrados; para editar crearás otra revisión. ¿Continuar?')) return;
   const almacen = leerDestinoDeMapa(nombre);
   if (almacen === undefined) return;

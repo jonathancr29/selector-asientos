@@ -470,7 +470,39 @@
 .interfaz-zonas .ico { width: 16px; height: 16px; fill: currentColor; }
 .app.en-zonas { grid-template-columns: clamp(212px, 20vw, 290px) minmax(0, 1fr) clamp(260px, 24vw, 344px); }
 .en-zonas .lateral-herramientas > :not(#catalogo-editor), .en-zonas #herramientas-editor,
-.en-zonas .encabezado > :not(#nivel-vista) { display: none; }
+.en-zonas .encabezado > :not(#nivel-vista, #capas-editor, #leyenda-boletos) { display: none; }
+.en-zonas .encabezado { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+#capas-editor, #leyenda-boletos { display: none; }
+.en-zonas #capas-editor { display: flex; margin-left: auto; }
+.en-zonas #leyenda-boletos:not([hidden]) { display: flex; gap: 6px 16px; flex-wrap: wrap; width: 100%; font-size: 12px; }
+#leyenda-boletos > span { display: inline-flex; align-items: center; gap: 5px; }
+.selector-editor { display: flex; padding: 3px; background: var(--fondo); border-radius: 9px; }
+.selector-editor button { flex: 1; white-space: nowrap; background: transparent; border: none; padding: 4px 9px; min-height: 30px; }
+.selector-editor button[aria-pressed=true] { color: var(--realce); font-weight: 600; background: var(--fondo-panel); box-shadow: 0 1px 4px #132a5126; }
+.panel-asignacion:not([hidden]) { display: flex; flex: 1; flex-direction: column; gap: 12px; }
+.evento-editor { border-left: 3px solid var(--realce); padding-left: 10px; }
+#tipos-boleto { display: grid; gap: 7px; }
+#tipos-boleto label { border: 1px solid var(--borde); border-radius: 8px; padding: 10px 8px; display: flex;
+  align-items: center; gap: 6px; cursor: pointer; font-size: 13px; }
+#tipos-boleto label:has(:checked), #tipos-boleto label:hover { background: var(--realce-velo); border-color: var(--acento); }
+#tipos-boleto .ico { flex: none; width: 19px; height: 19px; }
+#tipos-boleto strong { margin-left: auto; font-size: 12px; }
+#cobertura-boletos { grid-column: 1/-1; font-weight: 600; color: var(--realce); }
+#panel-boletos { gap: 9px; }
+#panel-boletos legend { padding-top: 2px; }
+#tipos-boleto input { accent-color: var(--acento); margin: 0; width: 16px; height: 16px; flex: none; }
+#subtotal-boleto:not([hidden]) { display: flex; align-items: center; justify-content: space-between; gap: 6px; margin-top: 8px; font-variant-numeric: tabular-nums; }
+#subtotal-boleto strong { font-size: 16px; }
+#asignar-boleto { width: 100%; min-height: 42px; margin-top: 10px; }
+#cuenta-prueba { margin: 20px 0; font-size: 18px; font-weight: 600; }
+#cuenta-prueba p { font-size: 14px; margin-bottom: 8px; }
+.prueba-boletos .cabecera-editor :is(nav, #historial-editor, #vista-editor, #guardar-editor),
+.prueba-boletos #inspector-editor > :not(#compra-prueba), .prueba-boletos #capas-editor,
+.prueba-boletos .lateral-herramientas { display: none; }
+.prueba-boletos #volver-boletos { margin-left: auto; }
+.app.en-zonas.prueba-boletos { grid-template-columns: minmax(0, 1fr) clamp(230px, 24vw, 344px); }
+.prueba-boletos #plano .butaca[aria-disabled=true] { opacity: .5; cursor: default; }
+.prueba-boletos #plano .butaca:not([aria-disabled=true]) { cursor: pointer; }
 .en-zonas .centro { padding: 0; background: var(--fondo-plano); }
 .en-zonas .encabezado, .en-zonas .barra-estado { margin: 0; padding: 9px 14px; }
 .en-zonas .pestanas-niveles { padding: 0; }

@@ -919,7 +919,7 @@ svg.addEventListener('pointerdown', (e) => {
       x: e.clientX, y: e.clientY, movido: 0,
       // Con la herramienta de zona o de bloqueo, arrastrar dibuja un rectangulo en vez
       // de mover el plano; Alt lo deshace (zona de siempre, o desbloquear).
-      area: modo === 'editor' && ['zona', 'bloquear', 'seleccion'].includes(herramienta) && !soloMover
+      area: modo === 'editor' && !probandoBoletos && ['zona', 'bloquear', 'seleccion'].includes(herramienta) && !soloMover
         ? { desde: celdaBajo(e), alt: e.altKey, suma: e.ctrlKey || e.metaKey } : null,
       // Colocando piezas, arrastrar el fondo las selecciona; con Ctrl, se suman a las
       // que ya estaban.
@@ -1206,7 +1206,7 @@ svg.addEventListener('keydown', (e) => {
   }
   const elemento = e.target.closest('.butaca');
   if (!elemento) return;
-  const porArea = modo === 'editor' && ['zona', 'bloquear', 'seleccion'].includes(herramienta);
+  const porArea = modo === 'editor' && !probandoBoletos && ['zona', 'bloquear', 'seleccion'].includes(herramienta);
   if (e.key === 'Escape' && areaTeclado) {
     e.preventDefault();
     limpiarArea();

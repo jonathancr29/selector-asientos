@@ -6,6 +6,11 @@ const TIPOS_REFERENCIA_EVENTO = ['nivel', 'zona', 'sector', 'fila', 'grupo', 'lu
 const ESTADOS_EVENTO = ['libre', 'reservado', 'vendido', 'desconocido'];
 const idDeEventoValido = (id) => typeof id === 'string' && /^[A-Za-z][A-Za-z0-9_-]{2,99}$/.test(id);
 
+function categoriaValida(c) {
+  return c && idDeEventoValido(c.id) && typeof c.nombre === 'string' && c.nombre.trim() &&
+    c.nombre.length <= 80 && typeof c.activa === 'boolean' && esEntero(c.precioCentavos, 0, PRECIO_MAXIMO);
+}
+
 function referenciasDeLugar(p) {
   return { nivel: p.level.id, zona: p.physical_zone.id, sector: p.sector?.id,
     fila: p.physical_row?.id, grupo: p.physical_group?.id, lugar: p.local_place_id };
@@ -65,8 +70,7 @@ function resolverEventoDeRecinto(recinto, dato) {
       !lista(dato.grupos, BUTACAS_MAXIMAS) || !lista(dato.lugares, BUTACAS_MAXIMAS)) return error('listas del evento inválidas');
   const categorias = new Map();
   for (const c of dato.categorias) {
-    if (!c || !idDeEventoValido(c.id) || categorias.has(c.id) || typeof c.nombre !== 'string' || !c.nombre.trim() ||
-        c.nombre.length > 80 || typeof c.activa !== 'boolean' || !esEntero(c.precioCentavos, 0, PRECIO_MAXIMO)) return error('categoría o precio del evento inválido');
+    if (!categoriaValida(c) || categorias.has(c.id)) return error('categoría o precio del evento inválido');
     categorias.set(c.id, { id: c.id, nombre: c.nombre, activa: c.activa, precioCentavos: c.precioCentavos });
   }
   const exclusiones = Object.create(null);
@@ -245,4 +249,78 @@ function solicitudDeSeleccionEvento(ids, evento, cantidades = new Map()) {
     state_version: evento.cabecera.versionEstado, event_place_ids: lugares, event_group_ids: [...grupos],
     ...(evento.version === 2 ? { accesos_generales: generales } : {}) },
     cantidad: ids.size + cantidadGeneral, totalCentavos };
+}
+
+// ---- Borrador parcial para lugares individuales. Nunca habilita compra ni reservas.
+function leerBorradorBoletos(dato, revision, lugares) {
+  const e = dato?.evento;
+  if (dato?.formato !== 'sintaquilla/borrador-boletos' || dato.version !== 1 ||
+      !idDeEventoValido(e?.id) || typeof e.nombre !== 'string' || !e.nombre.trim() || e.nombre.length > 180 ||
+      e.moneda !== 'MXN' || (e.fecha !== undefined && (typeof e.fecha !== 'string' || e.fecha.length > 80))) {
+    return { motivo: 'Borrador de boletos inválido.' };
+  }
+  if (e.revision?.recintoId !== revision.recintoId || e.revision.numero !== revision.numero) {
+    return { motivo: 'El borrador corresponde a otro recinto o revisión.' };
+  }
+  if (!Array.isArray(dato.categorias) || dato.categorias.length > 20 ||
+      !Array.isArray(dato.asignaciones) || dato.asignaciones.length > BUTACAS_MAXIMAS) {
+    return { motivo: 'Listas de boletos inválidas.' };
+  }
+  const categorias = new Map();
+  for (const c of dato.categorias) {
+    if (!categoriaValida(c) || categorias.has(c.id)) return { motivo: 'Tipo de boleto inválido o repetido.' };
+    categorias.set(c.id, { id: c.id, nombre: c.nombre, precioCentavos: c.precioCentavos, activa: c.activa });
+  }
+  if (![...categorias.values()].some(c => c.activa)) return { motivo: 'No hay tipos de boleto activos.' };
+  const ids = new Set(lugares.map(b => b.id));
+  const asignaciones = new Map();
+  for (const a of dato.asignaciones) {
+    if (a?.tipo !== 'lugar' || !ids.has(a.id) || asignaciones.has(a.id) || !categorias.get(a.categoriaId)?.activa) {
+      return { motivo: 'Revisa los lugares, los tipos activos y las asignaciones repetidas.' };
+    }
+    asignaciones.set(a.id, a.categoriaId);
+  }
+  return { evento: { id: e.id, nombre: e.nombre, moneda: e.moneda, fecha: e.fecha,
+    revision: { recintoId: revision.recintoId, numero: revision.numero } }, categorias, asignaciones };
+}
+
+function documentoBoletos(borrador, lugares) {
+  const asignaciones = [];
+  for (const { id } of lugares) {
+    const categoriaId = borrador.asignaciones.get(id);
+    if (categoriaId) asignaciones.push({ tipo: 'lugar', id, categoriaId });
+  }
+  return { formato: 'sintaquilla/borrador-boletos', version: 1, evento: borrador.evento,
+    categorias: [...borrador.categorias.values()], asignaciones };
+}
+
+// La vista previa y la confirmacion usan los mismos IDs visibles. null quita el boleto.
+function preverBoletos(borrador, visibles, seleccion, destino) {
+  const tipo = borrador.categorias.get(destino);
+  if (destino !== null && !tipo?.activa) return { motivo: 'Elige un tipo de boleto activo.' };
+  const cambios = [];
+  const actuales = new Set();
+  let omitidos = 0;
+  let reemplazos = 0;
+  for (const id of seleccion) {
+    if (visibles.get(id)?.estado !== 'libre') { omitidos++; continue; }
+    const anterior = borrador.asignaciones.get(id) ?? null;
+    actuales.add(anterior);
+    if (anterior === destino) continue;
+    if (anterior !== null) reemplazos++;
+    cambios.push(id);
+  }
+  const cantidad = seleccion.size - omitidos;
+  return { cambios, actuales, omitidos, reemplazos, cantidad, totalCentavos: cantidad * (tipo?.precioCentavos ?? 0) };
+}
+
+function asignarBoletos(borrador, visibles, seleccion, destino) {
+  const previa = preverBoletos(borrador, visibles, seleccion, destino);
+  if (!previa.cambios?.length) return previa;
+  const asignaciones = new Map(borrador.asignaciones);
+  for (const id of previa.cambios) {
+    if (destino === null) asignaciones.delete(id);
+    else asignaciones.set(id, destino);
+  }
+  return { ...previa, asignaciones };
 }
