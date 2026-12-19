@@ -4,9 +4,23 @@ Cambios notables del proyecto, del más reciente al más antiguo. El formato sig
 [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/). El proyecto aún no usa números de
 versión: cada entrada se identifica por fecha y pull request.
 
-## Sin publicar — Proteger revisiones congeladas entre pestañas
+## Sin publicar — Selección de lugares y gestión de zonas físicas
 
-Rama `claude/proteger-revisiones-congeladas`.
+Rama `claude/editor-zonas-fisicas`.
+
+- Nueva cabecera de edición y espacio **Zonas y lugares** con catálogo, plano por colores,
+  inspector de selección y resumen de cambios antes de asignar.
+- Selección por lugar, tramo, fila, mesa, área, banda, zona o nivel. Crear y asignar una
+  zona se deshace en un paso. El color elegido se conserva al guardar y volver a abrir.
+- La operación omite ocupaciones y evita dividir mesas, perder vínculos físicos o duplicar
+  etiquetas oficiales. La selección de compra y los datos comerciales permanecen separados.
+- Pasaron 237 pruebas de lógica y 48 de navegador. Las pruebas detectaron 23 mutaciones.
+  En 11 estados de un plano de 84 lugares coincidieron los recorridos anteriores y actuales.
+
+## 2026-12-19 — PR #70: Proteger revisiones congeladas entre pestañas
+
+[PR #70](https://github.com/jonathancr29/selector-asientos/pull/70), fusionado en `main` con el
+commit `54398e1`.
 
 - Guardar, importar y congelar consultan el almacenamiento compartido del navegador y rechazan
   nombres que identifican una revisión ya congelada, aunque la pestaña aún muestre el borrador.

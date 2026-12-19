@@ -150,11 +150,12 @@ const zonas = {};
 // Rellena el indice 'zonas' con una lista, en su orden.
 function usarZonas(lista) {
   for (const id of Object.keys(zonas)) delete zonas[id];
-  for (const { id, nombre } of lista) zonas[id] = { nombre };
+  for (const { id, nombre, color } of lista) zonas[id] = color ? { nombre, color } : { nombre };
 }
 usarZonas(ZONAS_POR_DEFECTO);
 
-const copiarZonas = (lista) => lista.map(({ id, nombre }) => ({ id, nombre }));
+const colorDeZonaValido = (color) => typeof color === 'string' && /^#[a-f0-9]{6}$/i.test(color);
+const copiarZonas = (lista) => lista.map(({ id, nombre, color }) => color ? { id, nombre, color } : { id, nombre });
 const zonasDe = (plano) => (plano && plano.zonas) || ZONAS_POR_DEFECTO;
 // La zona con la que nacen filas, bloques y butacas sueltas: General si existe; si no,
 // la primera que no sea la de mesas.
@@ -1766,7 +1767,7 @@ function planoDesdeSala(tipo, sala) {
     siguienteBloque: Math.max(definicion.siguienteBloque || 1, ...bloquesFilas.map((b) => Number(b.id.slice(1)) + 1), 1),
     siguienteForma: Math.max(definicion.siguienteForma || 1, ...formas.map((f) => Number(f.id.slice(1)) + 1), 1),
     siguienteButaca: Math.max(definicion.siguienteButaca || 1, ...butacasSueltas.map((b) => Number(b.id.slice(1)) + 1), 1),
-    zonas: Object.entries(zonas).map(([id, { nombre }]) => ({ id, nombre })),
+    zonas: Object.entries(zonas).map(([id, datos]) => ({ id, ...datos })),
     ...(definicion.antecedentesComerciales ? { antecedentesComerciales: JSON.parse(JSON.stringify(definicion.antecedentesComerciales)) } : {}),
     siguienteZona: Math.max(definicion.siguienteZona || 1, 1),
     ...(definicion.identidadFisica ? { identidadFisica: copiarIdentidad(definicion), idsRetirados: [...definicion.idsRetirados], siguienteLugar: definicion.siguienteLugar,

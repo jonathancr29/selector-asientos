@@ -380,7 +380,8 @@ function inicioDeFila(item, clase) {
 // Zona fisica asignada a la banda; varias pueden compartir numeracion.
 function selectorDeZona(banda) {
   const select = document.createElement('select');
-  select.setAttribute('aria-label', 'Zona de ' + banda.nombre);
+  select.setAttribute('aria-label', 'Zona para nuevos lugares de ' + banda.nombre);
+  select.dataset.tooltip = 'Zona para nuevos lugares';
   select.dataset.op = 'zona';
   select.dataset.banda = banda.id;
   if (banda.tipo !== 'filas' && banda.tipo !== 'mesas') {
@@ -438,6 +439,10 @@ function filasDeBandas(bandas, enVertical) {
       boton('abajo', 'Bajar ' + n, 'bajar', banda.id, i === bandas.length - 1),
       boton('duplicar', 'Duplicar ' + n, 'duplicar', banda.id),
       boton('eliminar', 'Eliminar ' + n, 'eliminar', banda.id));
+    const seleccionar = boton('zona', 'Seleccionar lugares de ' + n, 'lugares', banda.id);
+    seleccionar.className = 'seleccionar-banda';
+    seleccionar.textContent = 'Seleccionar lugares';
+    controles.append(seleccionar);
     li.appendChild(controles);
     if (esDivision(banda)) {
       const ol = document.createElement('ol');
@@ -550,7 +555,14 @@ listaBandas.addEventListener('click', (e) => {
   const plano = planoEditable();
   const banda = bandaDe(salaActual, id);
   const n = banda.nombre;
-  if (op === 'menos' || op === 'mas') {
+  if (op === 'lugares') {
+    const r = salaActual.regiones.find(r => r.tipo === 'banda' && r.id === id);
+    const lugares = butacasEnArea(butacasVisibles(), { x1: r.x, y1: r.y, x2: r.x + r.ancho - 1, y2: r.y + r.alto - 1 });
+    if (!lugares.length) { anunciar('No hay lugares en esta banda.'); return; }
+    abrirSeccionEditor('seleccion');
+    seleccionarLugares(lugares);
+    document.getElementById('modo-zonas').focus();
+  } else if (op === 'menos' || op === 'mas') {
     const delta = op === 'mas' ? 1 : -1;
     const resultado = redimensionarBanda(plano, salaActual, id, delta);
     const valor = banda.tipo === 'filas' ? banda.filas + delta : banda.alto + delta;
@@ -616,13 +628,13 @@ listaBandas.addEventListener('change', (e) => {
   if (control.value === 'nueva') {
     if (aplicarBandas(zonaNuevaParaBanda(planoEditable(), id, antes), '')) {
       const puesta = bandaDe(salaActual, id);
-      anunciar(antes + ' pasa a la zona física «' + zonas[puesta.zona].nombre + '».');
+      anunciar('Los nuevos lugares de ' + antes + ' heredarán «' + zonas[puesta.zona].nombre + '». Para los existentes usa Zonas y lugares.');
     }
     return;
   }
   aplicarBandas(cambiarZonaBanda(planoEditable(), id, control.value),
-                control.value ? antes + ' pasa a la zona ' + zonas[control.value].nombre + '.'
-                              : antes + ' se queda sin zona: lo de dentro hereda de más afuera.');
+                (control.value ? 'Los nuevos lugares de ' + antes + ' heredarán «' + zonas[control.value].nombre + '».'
+                              : antes + ' queda sin zona propia.') + ' Para los existentes usa Zonas y lugares.');
 });
 
 function aplicarColumnas() {
@@ -807,6 +819,7 @@ function aplicarVista() {
   vista.x = limitar(vista.x, vistaInicial.x, vistaInicial.x + vistaInicial.w - vista.w);
   vista.y = limitar(vista.y, vistaInicial.y, vistaInicial.y + vistaInicial.h - vista.h);
   svg.setAttribute('viewBox', [vista.x, vista.y, vista.w, vista.h].join(' '));
+  document.getElementById('escala-editor').textContent = Math.round(100 * vistaInicial.w / vista.w) + '%';
 }
 
 // Lo mas cerca que se deja llegar. No puede salir del encuadre inicial: ese encuadre se
@@ -906,7 +919,8 @@ svg.addEventListener('pointerdown', (e) => {
       x: e.clientX, y: e.clientY, movido: 0,
       // Con la herramienta de zona o de bloqueo, arrastrar dibuja un rectangulo en vez
       // de mover el plano; Alt lo deshace (zona de siempre, o desbloquear).
-      area: modo === 'editor' && ['zona', 'bloquear'].includes(herramienta) && !soloMover ? { desde: celdaBajo(e), alt: e.altKey } : null,
+      area: modo === 'editor' && ['zona', 'bloquear', 'seleccion'].includes(herramienta) && !soloMover
+        ? { desde: celdaBajo(e), alt: e.altKey, suma: e.ctrlKey || e.metaKey } : null,
       // Colocando piezas, arrastrar el fondo las selecciona; con Ctrl, se suman a las
       // que ya estaban.
       marco: modo === 'editor' && !conButacas() && !soloMover
@@ -915,7 +929,8 @@ svg.addEventListener('pointerdown', (e) => {
       // <svg> todos los eventos de puntero siguientes, asi que al soltar el boton
       // e.target ya es el <svg> y closest('.butaca') devuelve null.
       butaca: e.target.closest('.butaca'),
-      tablero: modo === 'vista' ? e.target.closest('.mueble.completa') : null,
+      tablero: modo === 'vista' ? e.target.closest('.mueble.completa')
+        : herramienta === 'seleccion' && !soloMover ? e.target.closest('.mueble[data-pieza], .rotulo[data-pieza]') : null,
       celda: modo === 'editor' ? celdaBajo(e) : null,
     };
   } else {
@@ -994,7 +1009,7 @@ function soltarPuntero(e, cancelado) {
     const caja = areaDeCeldas(gesto.desde, gesto.hasta);
     if (!cancelado) {
       if (rectangulo === 'marco') aplicarMarco(caja, gesto.suma);
-      else aplicarArea(caja, gesto.alt);
+      else aplicarArea(caja, gesto.alt, gesto.suma);
     }
     arrastre = null;
     return;
@@ -1005,8 +1020,11 @@ function soltarPuntero(e, cancelado) {
     // la que la contiene); con la herramienta de bloqueo, el clic en una butaca la
     // bloquea o desbloquea.
     if (modo === 'editor' && !conButacas()) seleccionarBandaEnPlano(arrastre.celda);
-    else if (arrastre.tablero && !arrastre.butaca) alternarMesaPorTablero(arrastre.tablero.dataset.pieza);
-    else alternar(arrastre.butaca);
+    else if (arrastre.tablero && herramienta === 'seleccion') {
+      const grupo = lugaresPorGrupo.get(arrastre.tablero.dataset.pieza);
+      if (grupo) seleccionarLugares(grupo, e.ctrlKey || e.metaKey, e.altKey);
+    } else if (arrastre.tablero && !arrastre.butaca) alternarMesaPorTablero(arrastre.tablero.dataset.pieza);
+    else alternar(arrastre.butaca, e);
   }
   arrastre = null;
 }
@@ -1050,8 +1068,9 @@ document.getElementById('ajustar').addEventListener('click', () => {
 // ---------------------------------------------------------------------------
 const porNodo = (elemento) => porId.get(elemento.dataset.id);
 
-function alternar(elemento) {
-  if (modo === 'editor') {        // en el editor no se elige: se coloca o se bloquea
+function alternar(elemento, evento = {}) {
+  if (modo === 'editor') {
+    if (herramienta === 'seleccion' && elemento) elegirLugarEditor(porNodo(elemento), evento);
     if (herramienta === 'bloquear' && elemento) alternarBloqueo(elemento);
     if (herramienta === 'zona' && elemento) pintarZona(elemento);
     if (herramienta === 'numeracion' && elemento) elegirEtiquetaOficial(elemento);
@@ -1187,7 +1206,7 @@ svg.addEventListener('keydown', (e) => {
   }
   const elemento = e.target.closest('.butaca');
   if (!elemento) return;
-  const porArea = modo === 'editor' && ['zona', 'bloquear'].includes(herramienta);
+  const porArea = modo === 'editor' && ['zona', 'bloquear', 'seleccion'].includes(herramienta);
   if (e.key === 'Escape' && areaTeclado) {
     e.preventDefault();
     limpiarArea();
@@ -1207,12 +1226,12 @@ svg.addEventListener('keydown', (e) => {
       const area = areaDeCeldas(areaTeclado.desde, areaTeclado.hasta);
       const id = porNodo(elemento).id;
       limpiarArea();
-      aplicarArea(area, e.altKey);
+      aplicarArea(area, e.altKey, e.ctrlKey || e.metaKey);
       const vuelta = porId.get(id);
       if (vuelta) vuelta.nodo.focus({ preventScroll: true });
       return;
     }
-    alternar(elemento);
+    alternar(elemento, e);
     return;
   }
   const flecha = FLECHAS[e.key];

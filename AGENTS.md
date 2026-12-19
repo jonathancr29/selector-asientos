@@ -40,7 +40,7 @@ autónomas es un ejemplo escrito en el archivo, no disponibilidad comercial.
 | `src/operaciones-plano.js` | Bandas, zonas, duplicación, selección y compatibilidad de mesas. |
 | `src/historial.js` | Deshacer y rehacer, con límites de estados y texto retenido. |
 | `src/eventos.js`, `src/exploracion.js` | Motor comercial puro y proyecciones y contornos del visor. |
-| `src/dibujo.js`, `src/interfaz.js`, `src/editor.js`, `src/persistencia.js` | Fuentes con DOM, después de las seis partes puras. |
+| `src/dibujo.js`, `src/interfaz.js`, `src/editor.js`, `src/zonas-editor.js`, `src/persistencia.js` | Fuentes con DOM, después de las seis partes puras. |
 | `construir.mjs` | Genera `index.html` y comprueba que esté sincronizado con `--check`. |
 | `src/conector.js`, `integracion/` | API de eventos y entrega generada con HTML/CSS/JS externos para CSP; no editar los archivos generados. |
 | `docs/INTEGRACION_EVENTOS_SINTAQUILLA.md` | Snapshot comercial, API pública, transporte y trabajo pendiente de servidor. |
@@ -113,7 +113,7 @@ publicar».
 
 ## Cómo editar las fuentes y el archivo generado
 
-Edita `src/`, no `index.html`: el generador sobrescribe este último. Las once fuentes JavaScript
+Edita `src/`, no `index.html`: el generador sobrescribe este último. Las doce fuentes JavaScript
 se concatenan en un único `<script>` clásico, sin `import` ni `export`, para conservar el ámbito y
 el orden de inicialización. `src/exploracion.js` termina en la marca «Fin de la parte sin DOM», que usa
 `pruebas.mjs`. Ejecuta `node construir.mjs` después de cada cambio y confirma con `--check`.
@@ -141,7 +141,7 @@ t = t.replace(de, () => a);   // funcion, nunca cadena
 
 El `<script>` generado une `src/modelo.js`, `src/mapas.js`, `src/operaciones-plano.js`,
 `src/historial.js`, `src/eventos.js` y `src/exploracion.js` antes del DOM. Después une
-`src/dibujo.js`, `src/interfaz.js`, `src/editor.js`, `src/persistencia.js` y `src/conector.js`,
+`src/dibujo.js`, `src/interfaz.js`, `src/editor.js`, `src/zonas-editor.js`, `src/persistencia.js` y `src/conector.js`,
 en ese orden. Las funciones puras comparten ámbito clásico; los archivos separan responsabilidades,
 sin importaciones en la aplicación. El generador y las mediciones se ejecutan en Node.
 Dentro de cada fuente, las secciones están separadas por
@@ -221,6 +221,16 @@ comentarios `// ----`.
     `firmaDeEvento` y `motivoCambioDeEvento` en `src/eventos.js`; API y transporte en `src/conector.js`.
 
 ## Reglas que no se deben romper
+
+- **Zonas y lugares.** `lugaresEditor` guarda solo IDs del nivel visible, separado de
+  `elegidas`, de las piezas y de la selección para entidades físicas. Cambiar nivel, recinto,
+  modo o herramienta y restaurar el historial vacían la selección de trabajo. El SVG refleja
+  la selección sin ocultar ocupaciones o bloqueos. La celda sigue admitiendo clics en el
+  centro aunque el foco de teclado deje sin relleno el rectángulo de toque (pasó).
+  `preverZonaDeLugares` y `asignarZonaDeLugares` comparten reglas. Una operación confirmada
+  ocupa un paso incluso si crea la zona. Solo confirma los IDs modificados. Una mesa partida,
+  vínculo incompatible o etiqueta oficial duplicada impide aplicar el lote. Mantén opcional
+  el color hexadecimal de zona para conservar la huella de mapas anteriores.
 
 - **Acceso general conectado:** la versión 2 declara modalidad por zona. La cantidad vive en
   `cantidadesGenerales`, nunca en el mapa ni en `elegidas`. No fabricar IDs de butacas para

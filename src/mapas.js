@@ -593,7 +593,8 @@ function zonasDeMapa(dato, errores) {
       else if (nombres.has(nombreZona.toLowerCase())) queja('nombre repetido');
       nombres.add(nombreZona.toLowerCase());
       if (dato.version < 5 && z.precio !== undefined && !esEntero(z.precio, 0, PRECIO_MAXIMO)) queja('precio no válido');
-      return { id: z.id, nombre: nombreZona };
+      if (z.color !== undefined && !colorDeZonaValido(z.color)) queja('color de zona no válido');
+      return { id: z.id, nombre: nombreZona, ...(z.color ? { color: z.color } : {}) };
     },
   });
   if (Array.isArray(dato.zonas) && !ids.has('mesas')) errores.push('falta la zona de mesas');
