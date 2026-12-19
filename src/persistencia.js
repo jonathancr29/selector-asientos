@@ -278,20 +278,12 @@ function exportarMapa() {
 }
 
 function revisarZonasFisicas() {
-  const asignadas = Object.entries(planoEditable().zonasDeAsiento || {});
-  if (!asignadas.length) {
-    anunciar('No hay zonas físicas asignadas a lugares individuales.');
-    return;
-  }
-  for (let i = 0; i < asignadas.length; i += 20) {
-    const muestra = asignadas.slice(i, i + 20).map(([id, zona]) => id + ' → ' + (zonas[zona]?.nombre || zona));
-    const pregunta = 'Comprueba que estas asignaciones indican ubicación física, no solo tarifa ' +
-      '(' + (i + 1) + '–' + Math.min(i + 20, asignadas.length) + ' de ' + asignadas.length + '):\n\n' +
-      muestra.join('\n') + '\n\n¿Confirmas estas zonas físicas?';
-    if (!confirm(pregunta)) return;
-  }
-  planos[tipoActual] = confirmarZonasFisicas(planoEditable());
-  regenerar('Zonas físicas confirmadas para ' + asignadas.length + ' lugares.');
+  if (modo !== 'editor' || eventoConectado || probandoBoletos) return;
+  abrirSeccionEditor('seleccion');
+  cambiarCapaEditor('validacion');
+  const lote = revisionEditor.lotes.find(l => l.tipo === 'pendiente') || revisionEditor.lotes[0];
+  if (lote) revisarLote(lote);
+  else anunciar('No hay problemas de zonas ni etiquetas pendientes.');
 }
 
 function exportarCatalogoLugares() {

@@ -111,7 +111,8 @@
   #panel-detalle { flex-basis: 100%; }
   /* Tooltip de los botones de icono: un solo elemento fijo, para que el scroll de los
      laterales no lo recorte. Lo coloca el script. */
-  .tooltip { position: fixed; z-index: 50; padding: 4px 8px; font-size: 12px; line-height: 1.3; white-space: nowrap;
+  .tooltip { position: fixed; z-index: 50; padding: 4px 8px; font-size: 12px; line-height: 1.3;
+    max-width: min(330px, 90vw); overflow-wrap: anywhere;
     color: #f8fafc; background: #0f0f13; border: 1px solid #4b5563; border-radius: 4px; pointer-events: none; }
   .tooltip[hidden] { display: none; }
   /* --- Escritorio: una sola pantalla, sin scroll de pagina ---
@@ -470,10 +471,30 @@
 .interfaz-zonas .ico { width: 16px; height: 16px; fill: currentColor; }
 .app.en-zonas { grid-template-columns: clamp(212px, 20vw, 290px) minmax(0, 1fr) clamp(260px, 24vw, 344px); }
 .en-zonas .lateral-herramientas > :not(#catalogo-editor), .en-zonas #herramientas-editor,
-.en-zonas .encabezado > :not(#nivel-vista, #capas-editor, #leyenda-boletos) { display: none; }
+.en-zonas .encabezado > :not(#nivel-vista, #capas-editor, #leyenda-boletos, #leyenda-vista) { display: none; }
 .en-zonas .encabezado { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
-#capas-editor, #leyenda-boletos { display: none; }
-.en-zonas #capas-editor { display: flex; margin-left: auto; }
+#capas-editor, #leyenda-boletos, #leyenda-vista { display: none; }
+.en-zonas #capas-editor { display: flex; flex-wrap: wrap; margin-left: auto; max-width: 100%; }
+#capas-editor button { font-size: 12px; padding-inline: 8px; }
+.en-zonas #leyenda-vista:not([hidden]) { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 10px;
+  width: 100%; color: var(--texto-apagado); font-size: 12px; }
+#leyenda-vista button { background: var(--fondo-panel); padding: 4px 7px; min-height: 30px; }
+#revision-editor:not([hidden]), #detalle-revision:not([hidden]) { display: grid; gap: 8px; padding-bottom: 12px;
+  border-bottom: 1px solid var(--borde); }
+#detalle-revision:not([hidden]) { background: var(--realce-velo); padding: 12px; border-radius: 9px; border: 0; }
+#lotes-revision { display: grid; gap: 6px; max-height: 29dvh; overflow: auto; padding: 2px; }
+#lotes-revision button { display: grid; justify-content: start; text-align: left; gap: 2px; padding: 7px 9px; }
+#lotes-revision span { font-size: 12px; color: var(--texto-apagado); }
+#lotes-revision button[aria-pressed=true] { background: var(--realce-velo); border-color: var(--realce); color: var(--realce); }
+#zoom-editor #numeros-editor { font-size: 13px; font-weight: 650; width: 40px; }
+#numeros-editor[aria-pressed=true] { color: var(--realce); background: var(--realce-velo); }
+.prueba-boletos #zoom-editor #numeros-editor, .prueba-boletos #inspector-editor #detalle-revision { display: none; }
+#realce-editor { pointer-events: none; }
+#realce-editor path { stroke: var(--realce); stroke-width: .5; stroke-dasharray: 2 1.4; fill: var(--realce-velo); fill-opacity: .5; }
+.en-zonas #plano.realzando .butaca:not(.elegida, :hover, :focus-visible) { opacity: .5; }
+.en-zonas #plano .butaca.sin-boleto:not(.elegida) .toque { fill: url(#trama-pendiente); }
+.en-zonas #plano .butaca.con-aviso:not(.elegida, :focus-visible) .toque { stroke: currentColor; stroke-dasharray: 2 1; stroke-width: .65; }
+.en-zonas #plano .butaca .numero-butaca { fill: var(--texto); }
 .en-zonas #leyenda-boletos:not([hidden]) { display: flex; gap: 6px 16px; flex-wrap: wrap; width: 100%; font-size: 12px; }
 #leyenda-boletos > span { display: inline-flex; align-items: center; gap: 5px; }
 .selector-editor { display: flex; padding: 3px; background: var(--fondo); border-radius: 9px; }

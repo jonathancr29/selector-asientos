@@ -108,6 +108,12 @@
        anchas; en angostas pasa arriba del plano. Los grupos se pliegan (details). -->
   <aside class="lateral lateral-herramientas" aria-label="Herramientas">
     <section id="catalogo-editor" class="interfaz-zonas">
+      <section id="revision-editor" hidden aria-labelledby="titulo-revision">
+        <h2 id="titulo-revision">Validación del recinto</h2>
+        <p id="resumen-revision" role="status"></p>
+        <div id="lotes-revision"></div>
+        <button id="siguiente-revision">Revisar siguiente →</button>
+      </section>
       <h2>Zonas físicas</h2>
       <div id="zonas-origen"></div>
       <button class="enlace-zona" id="crear-zona-editor">＋ Crear zona</button>
@@ -243,9 +249,13 @@
       <p class="aforo" id="aforo"></p>
       <div id="nivel-vista" class="pestanas-niveles" role="tablist" aria-label="Niveles del recinto"></div>
       <div id="capas-editor" class="interfaz-zonas selector-editor" role="group" aria-label="Colorear plano por">
-        <button id="capa-zonas" aria-pressed="true">Zonas</button>
-        <button id="capa-boletos" aria-pressed="false">Boletos</button>
+        <button id="capa-zonas" data-capa="zonas" aria-pressed="true">Zonas</button>
+        <button id="capa-estructura" data-capa="estructura" aria-pressed="false">Estructura</button>
+        <button id="capa-boletos" data-capa="boletos" aria-pressed="false">Boletos</button>
+        <button id="capa-disponibilidad" data-capa="disponibilidad" aria-pressed="false">Disponibilidad</button>
+        <button id="capa-validacion" data-capa="validacion" aria-pressed="false">Validación</button>
       </div>
+      <div id="leyenda-vista" class="interfaz-zonas" hidden></div>
       <div id="leyenda-boletos" class="interfaz-zonas" hidden></div>
       <section id="explorador-zonas" class="explorador-zonas" aria-label="Explorar zonas">
         <div class="zonas-controles">
@@ -317,6 +327,9 @@
           <symbol id="marca-ocupada" viewBox="0 0 24 24"><path d="M9.5 9.5l5 4.5M14.5 9.5l-5 4.5"></path></symbol>
           <symbol id="marca-bloqueada" viewBox="0 0 24 24"><path d="M8.5 11.75h7"></path></symbol>
           <!-- Cuadros de la pista de baile: una celda del plano, en cuatro cuadros. -->
+          <pattern id="trama-pendiente" width="4" height="4" patternUnits="userSpaceOnUse">
+            <path d="M0 4L4 0" stroke="#8492aa" stroke-width=".65" opacity=".55"></path>
+          </pattern>
           <pattern id="cuadros-pista" width="12" height="12" patternUnits="userSpaceOnUse">
             <rect width="12" height="12" fill="#2a2638"></rect>
             <rect width="6" height="6" fill="#383250"></rect>
@@ -325,6 +338,7 @@
         </defs>
         <g id="muebles"></g>
         <g id="realce-zona" aria-hidden="true"></g>
+        <g id="realce-editor" aria-hidden="true"></g>
         <g id="butacas"></g>
         <g id="subtitulos"></g>        <!-- nombres en el borde de verticales y bandas interiores, sobre las butacas -->
         <g id="seleccion-banda"></g>   <!-- solo en modo editor: el contorno de la banda seleccionada -->
@@ -341,6 +355,7 @@
          derecha, con un boton que despliega hacia arriba el detalle de las butacas elegidas. -->
     <footer class="barra-estado">
       <div id="zoom-editor" class="interfaz-zonas">
+        <button id="numeros-editor" aria-pressed="false" aria-label="Mostrar números en el editor" data-tooltip="Mostrar números en el editor">123</button>
         <button id="menos-editor" aria-label="Alejar plano">−</button><span id="escala-editor"></span>
         <button id="mas-editor" aria-label="Acercar plano">+</button>
         <button id="ajustar-editor" aria-label="Ajustar a la sala"><svg class="ico" aria-hidden="true"><use href="#i-ajustar"></use></svg></button>
@@ -378,8 +393,15 @@
       <p id="origen-lugares"></p>
       <div class="acciones-lugares">
         <button id="todos-lugares">Todo el nivel</button>
+        <button id="enfocar-lugares" disabled>Encuadrar</button>
         <button id="grupo-lugares" hidden></button>
       </div>
+      <section id="detalle-revision" hidden>
+        <h3 id="problema-revision"></h3>
+        <p id="ayuda-revision"></p>
+        <button id="aceptar-revision" class="primario" hidden>Confirmar zona física</button>
+        <button id="renombrar-revision" hidden>Editar nombre</button>
+      </section>
       <div class="selector-editor" role="group" aria-label="Asignar a los lugares">
         <button id="editar-boletos" aria-pressed="false"><svg class="ico" aria-hidden="true"><use href="#i-boleto"></use></svg>Boleto</button>
         <button id="editar-zonas" aria-pressed="true"><svg class="ico" aria-hidden="true"><use href="#i-zona"></use></svg>Zona física</button>

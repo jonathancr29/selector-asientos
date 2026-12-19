@@ -11,6 +11,7 @@ let ultimoLugarEditor = null;
 let destinoEditor = '';
 
 function reiniciarLugares() {
+  limpiarRealceEditor();
   lugaresEditor.clear();
   botonesLugares.clear();
   filasEditor.clear();
@@ -22,6 +23,7 @@ function reiniciarLugares() {
 
 function prepararEditorZonas() {
   const activo = modo === 'editor' && herramienta === 'seleccion';
+  prepararVistaEditor(activo);
   prepararBoletos(activo);
   controlZona('app').classList.toggle('en-zonas', activo);
   controlZona('modo-diseno').setAttribute('aria-pressed', String(!activo));
@@ -49,7 +51,12 @@ controlZona('vista-editor').onclick = () => {
 };
 controlZona('menos-editor').onclick = () => controlZona('alejar').click();
 controlZona('mas-editor').onclick = () => controlZona('acercar').click();
-controlZona('ajustar-editor').onclick = () => controlZona('ajustar').click();
+controlZona('ajustar-editor').onclick = () => {
+  if (realceActivo && !probandoBoletos) anunciar('Plano completo. Se conserva la selección.');
+  realceActivo = false;
+  dibujarRealceEditor();
+  controlZona('ajustar').click();
+};
 controlZona('guardar-editor').onclick = () => {
   if (editandoBoletos) return descargarBoletos();
   controlZona('nombre-guardar').value = controlZona('nombre-mapa').value;
@@ -71,6 +78,7 @@ const claveFilaEditor = (b) => JSON.stringify([b.zona, b.sectorFisico?.id, b.fil
 
 function seleccionarLugares(lista, sumar = false, restar = false) {
   if (probandoBoletos) return;
+  quitarRealceEditor();
   limpiarArea();
   const siguientes = new Set(sumar || restar ? lugaresEditor : []);
   for (const b of lista) {
@@ -138,7 +146,10 @@ function botonLugares(lista, texto, etiqueta) {
   boton.textContent = texto;
   boton.disabled = !lista.length;
   boton.setAttribute('aria-label', etiqueta + ', ' + plural(lista.length, 'lugar', 'lugares'));
-  boton.onclick = (e) => seleccionarLugares(lista, e.ctrlKey || e.metaKey, e.altKey);
+  boton.onclick = (e) => {
+    seleccionarLugares(lista, e.ctrlKey || e.metaKey, e.altKey);
+    if (boton.dataset.zona) realzarLugares(false);
+  };
   botonesLugares.set(boton, lista);
   return boton;
 }
@@ -210,6 +221,7 @@ function dibujarEditorZonas() {
     secciones.get(clave).append(botonLugares(lista, b.fila, nombre + ', fila ' + b.fila));
   }
   dibujarPanelBoletos();
+  actualizarVistaEditor();
   actualizarInspectorZonas();
 }
 
@@ -223,6 +235,7 @@ function actualizarInspectorZonas() {
     : (nombres.size > 2 ? nombres.size + ' zonas' : [...nombres].join(', ')) +
       (filas.size ? ' · ' + (filas.size > 4 ? filas.size + ' filas' : (filas.size === 1 ? 'Fila ' : 'Filas ') + [...filas].join(', ')) : '');
   controlZona('limpiar-lugares').disabled = !n;
+  controlZona('enfocar-lugares').disabled = !n;
   controlZona('crear-desde-seleccion').disabled = !n;
   const grupo = porId.get(ultimoLugarEditor)?.grupo;
   controlZona('grupo-lugares').hidden = !grupo || lugaresPorGrupo.get(grupo.id).every(b => lugaresEditor.has(b.id));
@@ -247,7 +260,7 @@ function confirmarLugares(plano, zona) {
   const resultado = asignarZonaDeLugares(plano, butacasVisibles(), lugaresEditor, zona);
   if (resultado.motivo || !resultado.cambios.length) return resultado.motivo || 'No hay lugares que cambiar.';
   planos[tipoActual] = resultado.plano;
-  capaBoletos = false;
+  if (capaEditor !== 'validacion') capaEditor = 'zonas';
   destinoEditor = zona;
   regenerar(plural(resultado.cambios.length, 'lugar asignado', 'lugares asignados') + ' a «' +
     plano.zonas.find(z => z.id === zona).nombre + '».' + (resultado.ocupadas ? ' Sin mover por ocupación: ' + resultado.ocupadas + '.' : ''));

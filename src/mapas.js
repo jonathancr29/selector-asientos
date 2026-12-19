@@ -1182,8 +1182,90 @@ function validarMapaBase(dato) {
 
 // Confirma expresamente que las zonas pintadas son ubicaciones fisicas. Los mapas
 // antiguos no traen esta evidencia: pudieron usar la misma accion solo para precio.
-function confirmarZonasFisicas(plano) {
-  return { ...copiarPlano(plano), zonasFisicasConfirmadas: { ...(plano.zonasDeAsiento || {}) } };
+function confirmarZonasFisicas(plano, lote = null) {
+  if (plano.revisionFisica?.estado === 'publicada') return { motivo: 'Crea una revisión en borrador.' };
+  const asignadas = plano.zonasDeAsiento || {};
+  if (!lote) return { ...copiarPlano(plano), zonasFisicasConfirmadas: { ...asignadas } };
+  const confirmadas = { ...plano.zonasFisicasConfirmadas };
+  for (const id of lote.ids) {
+    if (!asignadas[id] || asignadas[id] !== lote.zona || confirmadas[id] === lote.zona) {
+      return { motivo: 'Las asignaciones cambiaron. Vuelve a revisar el grupo.' };
+    }
+    confirmadas[id] = lote.zona;
+  }
+  return { ...copiarPlano(plano), zonasFisicasConfirmadas: confirmadas };
+}
+
+// El editor necesita los IDs para navegar. El catalogo conserva los mensajes y su orden.
+function problemasDeCatalogo(mapa, lista) {
+  const problemas = [];
+  const avisar = (tipo, ids, mensaje) => problemas.push({ tipo, ids, mensaje });
+  const usados = new Map();
+  const porZona = new Map();
+  const porGrupo = new Map();
+  for (const b of lista) {
+    if (!porZona.has(b.zona)) porZona.set(b.zona, []);
+    porZona.get(b.zona).push(b.id);
+    if (b.grupo) {
+      if (!porGrupo.has(b.grupo.id)) porGrupo.set(b.grupo.id, []);
+      porGrupo.get(b.grupo.id).push(b);
+    }
+  }
+  const normalizar = (s) => s.normalize('NFKC').trim().replace(/\s+/g, ' ').toLocaleUpperCase('es');
+  const nombres = new Map();
+  const indice = new Map(mapa.zonas.map(z => [z.id, z]));
+  for (const z of mapa.zonas.filter((z) => porZona.has(z.id))) {
+    const nombre = normalizar(z.nombre);
+    if (/^ZONA(?: \d+)?$/.test(nombre)) avisar('provisional', porZona.get(z.id), 'la zona ' + z.id + ' necesita un nombre definitivo');
+    if (nombres.has(nombre)) avisar('nombre', [...porZona.get(nombres.get(nombre)), ...porZona.get(z.id)], 'nombre de zona repetido: ' + z.nombre);
+    nombres.set(nombre, z.id);
+  }
+  for (const [id, zona] of Object.entries(mapa.zonasDeAsiento || {})) {
+    if (mapa.zonasFisicasConfirmadas?.[id] !== zona) {
+      avisar('pendiente', [id], 'confirma la zona física de ' + id + ' (' + indice.get(zona)?.nombre + ')');
+    }
+  }
+  if (mapa.modoNumeracion === 'oficial') for (const f of Object.values(mapa.identidadFisica)) {
+    if (!f.numero && !f.grupoId) avisar('incompleta', [f.id], 'asigna una etiqueta oficial al lugar nuevo ' + f.id);
+  }
+  for (const [id, grupo] of porGrupo) if (grupo.some(b => b.zona !== grupo[0].zona)) {
+    avisar('mixta', grupo.map(b => b.id), 'la mesa ' + id + ' tiene lugares en varias zonas físicas');
+  }
+  for (const b of lista) {
+    const zona = indice.get(b.zona);
+    if (!zona || !normalizar(zona.nombre)) {
+      avisar('sinNombre', [b.id], 'el lugar ' + b.id + ' no tiene zona física con nombre');
+      continue;
+    }
+    const palco = b.grupo?.tipo === 'palco';
+    const mesa = Boolean(b.grupo) && !palco;
+    const clave = claveEtiquetaFisica({ nivel: b.nivel, zona: b.zona, numero: b.numero,
+      sectorId: b.sectorFisico?.id, filaId: b.filaFisica?.id, ...(palco ? { grupoId: b.grupo.id, numeroGrupo: b.numero } : mesa ? { mesa: b.numeroMesa } : { fila: b.fila }) });
+    if (usados.has(clave)) avisar('repetida', [usados.get(clave), b.id], 'etiqueta repetida: ' + usados.get(clave) + ' y ' + b.id);
+    usados.set(clave, b.id);
+  }
+  return problemas;
+}
+
+// Un lote por nivel y zona. Las mesas se revisan enteras, incluso si cruzan zonas.
+function revisionDeLugares(plano, lista) {
+  const porLugar = new Map(lista.map(b => [b.id, b]));
+  const lotes = new Map();
+  const avisos = new Map();
+  for (const { tipo, ids } of problemasDeCatalogo(plano, lista)) for (const id of ids) {
+    const b = porLugar.get(id);
+    if (!b) continue;
+    const grupo = tipo === 'mixta' ? b.grupo.id : null;
+    const clave = JSON.stringify([tipo, b.nivel, grupo || b.zona]);
+    if (!lotes.has(clave)) lotes.set(clave, { clave, tipo, nivel: b.nivel, zona: grupo ? null : b.zona,
+      nombre: grupo ? b.grupo.nombre : null, ids: new Set() });
+    lotes.get(clave).ids.add(id);
+    if (!avisos.has(id)) avisos.set(id, new Set());
+    avisos.get(id).add(tipo);
+  }
+  // El nivel visible se genera al final. Cambiar de piso no debe alterar el orden de revision.
+  const orden = new Map(nivelesDe(plano).map((n, i) => [n.id, i]));
+  return { lotes: [...lotes.values()].sort((a, b) => orden.get(a.nivel) - orden.get(b.nivel)), avisos };
 }
 
 // Catalogo de un borrador apto para publicar. El evento, la revision, la tarifa y
@@ -1192,46 +1274,13 @@ function exportarLugaresDeMapa(dato) {
   const validacion = validarMapa(dato);
   if (validacion.errores) return { errores: validacion.errores };
   const mapa = validacion.mapa;
-  const errores = [];
-  const usados = new Map();
-  const zonasConLugares = new Set(butacas.map((b) => b.zona));
-  const normalizar = (s) => s.normalize('NFKC').trim().replace(/\s+/g, ' ').toLocaleUpperCase('es');
-  const nombres = new Set();
-  for (const z of mapa.zonas.filter((z) => zonasConLugares.has(z.id))) {
-    const nombre = normalizar(z.nombre);
-    if (/^ZONA(?: \d+)?$/.test(nombre)) errores.push('la zona ' + z.id + ' necesita un nombre definitivo');
-    if (nombres.has(nombre)) errores.push('nombre de zona repetido: ' + z.nombre);
-    nombres.add(nombre);
-  }
-  for (const [id, zona] of Object.entries(mapa.zonasDeAsiento)) {
-    if (mapa.zonasFisicasConfirmadas[id] !== zona) {
-      errores.push('confirma la zona física de ' + id + ' (' + zonas[zona].nombre + ')');
-    }
-  }
-  if (mapa.modoNumeracion === 'oficial') for (const f of Object.values(mapa.identidadFisica)) {
-    if (!f.numero && !f.grupoId) errores.push('asigna una etiqueta oficial al lugar nuevo ' + f.id);
-  }
-  const zonasPorMesa = new Map();
-  for (const b of butacas) if (b.grupo) {
-    if (!zonasPorMesa.has(b.grupo.id)) zonasPorMesa.set(b.grupo.id, new Set());
-    zonasPorMesa.get(b.grupo.id).add(b.zona);
-  }
-  for (const [id, lista] of zonasPorMesa) if (lista.size > 1) {
-    errores.push('la mesa ' + id + ' tiene lugares en varias zonas físicas');
-  }
+  const errores = problemasDeCatalogo(mapa, butacas).map(p => p.mensaje);
+  if (errores.length) return { errores };
   const lugares = [];
   for (const b of butacas) {
     const zona = zonas[b.zona];
-    if (!zona || !normalizar(zona.nombre)) {
-      errores.push('el lugar ' + b.id + ' no tiene zona física con nombre');
-      continue;
-    }
     const palco = b.grupo?.tipo === 'palco';
     const mesa = Boolean(b.grupo) && !palco;
-    const clave = claveEtiquetaFisica({ nivel: b.nivel, zona: b.zona, numero: b.numero,
-      sectorId: b.sectorFisico?.id, filaId: b.filaFisica?.id, ...(palco ? { grupoId: b.grupo.id, numeroGrupo: b.numero } : mesa ? { mesa: b.numeroMesa } : { fila: b.fila }) });
-    if (usados.has(clave)) errores.push('etiqueta repetida: ' + usados.get(clave) + ' y ' + b.id);
-    usados.set(clave, b.id);
     lugares.push({
       local_place_id: b.id,
       level: { id: b.nivel, name: b.nombreNivel },
@@ -1251,7 +1300,6 @@ function exportarLugaresDeMapa(dato) {
       x: b.x, y: b.y, orientation: b.mira, blocked: b.estado === 'bloqueada',
     });
   }
-  if (errores.length) return { errores };
   return { catalogo: {
     formato: 'selector-asientos/lugares', version: 5, mapa: mapa.nombre,
     revision: { ...mapa.revisionFisica }, modoNumeracion: mapa.modoNumeracion, idsRetirados: [...mapa.idsRetirados],

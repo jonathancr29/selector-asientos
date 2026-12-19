@@ -231,7 +231,7 @@ function ponerMarca(b) {
   const marca = nodo('use', { class: 'marca marca-' + cual, href: '#marca-' + cual,
     x: b.x * PASO + (PASO - GLIFO) / 2, y: b.y * PASO + (PASO - GLIFO) / 2,
     width: GLIFO, height: GLIFO });
-  if (b.siluetaAmplia || b.butacaNumerada) {
+  if (b.siluetaAmplia || b.butacaNumerada || numerosEnEditor()) {
     marca.setAttribute('x', b.x * PASO + PASO - 3);
     marca.setAttribute('y', b.y * PASO);
     marca.setAttribute('width', 3); marca.setAttribute('height', 3);
@@ -266,8 +266,8 @@ function dibujarButacas() {
   const trozo = anteriores.size ? null : document.createDocumentFragment();
   let siguiente = capaButacas.firstElementChild;
   butacasVisibles().forEach((b, indice) => {
-    const amplia = b.siluetaAmplia || b.butacaNumerada || b.accesoGeneral;
-    const numerada = b.butacaNumerada && !b.accesoGeneral;
+    const numerada = (seleccionando && !probandoBoletos ? numerosEditor ?? b.butacaNumerada : b.butacaNumerada) && !b.accesoGeneral;
+    const amplia = b.siluetaAmplia || b.butacaNumerada || b.accesoGeneral || numerada;
     const seleccionable = b.estado === 'libre';
     const elegida = probandoBoletos ? cestaPrueba.has(b.id) : seleccionando ? lugaresEditor.has(b.id)
       : modo === 'editor' && herramienta === 'fisica' ? seleccionFisica.has(b.id) : elegidas.has(b.id);
@@ -276,10 +276,11 @@ function dibujarButacas() {
     // palomita si ya es de esa zona. Las ocupadas no cambian de zona.
     const dePincel = pintando && b.zona === pincel;
     const marcada = bloqueando ? b.estado === 'bloqueada' : pintando ? dePincel : elegida;
-    const boleto = seleccionando && (capaBoletos || probandoBoletos) ? boletoDeLugar(b) : null;
+    const boleto = seleccionando && vistaDeBoletos() ? boletoDeLugar(b) : null;
+    const avisos = seleccionando && !probandoBoletos && revisionEditor?.avisos.get(b.id);
     const inactiva = probandoBoletos ? !boleto : b.accesoGeneral ? false : numerando ? false : bloqueando || pintando ? b.estado === 'ocupada' : !seleccionable;
     const g = anteriores.get(b.id) || nodo('g', { role: 'checkbox' });
-    if (seleccionando) g.style.setProperty('--zona', capaBoletos || probandoBoletos ? colorBoleto(boleto) : coloresEditor.get(b.zona));
+    if (seleccionando) g.style.setProperty('--zona', colorVistaEditor(b, boleto));
     else if (g.style.length) g.style.removeProperty('--zona');
     if (!anteriores.has(b.id)) {
       g.dataset.id = b.id;
@@ -308,11 +309,11 @@ function dibujarButacas() {
     } else numero?.remove();
     const pieza = b.grupo && b.grupo.tipo !== 'palco' ? b.grupo.id : b.bloque || b.suelta || '';
     const clase = 'butaca' + (amplia ? ' numerada' : '') + (b.accesoGeneral ? ' acceso-general' : '') + (seleccionable ? '' : ' ' + b.estado) +
+      (avisos ? ' con-aviso' : '') + (seleccionando && vistaDeBoletos() && seleccionable && !boleto ? ' sin-boleto' : '') +
       (modo === 'editor' && herramienta === 'fisica' && seleccionFisica.has(b.id) ? ' fisica-seleccionada' : '') +
       (elegida || dePincel ? ' elegida' : '') +
       (piezasActivas.has(pieza) && modo === 'editor' && !conButacas() ? ' de-pieza-activa' : '');
-    const etiqueta = etiquetaDe(b) + (seleccionando && (capaBoletos || probandoBoletos) && seleccionable
-      ? etiquetaBoleto(boleto) : '') + (bloqueando
+    const etiqueta = etiquetaDe(b) + (seleccionando ? descripcionVistaEditor(b, boleto, avisos) : '') + (bloqueando
       ? (b.estado === 'ocupada' ? ', ocupada' : ', bloquear')
       : pintando ? ', zona ' + zonas[b.zona].nombre + (b.estado === 'ocupada' ? ', ocupada' : '')
       : (b.accesoGeneral ? '' : b.motivoEvento ? ', ' + b.motivoEvento : seleccionable ? '' : ', ' + b.estado));

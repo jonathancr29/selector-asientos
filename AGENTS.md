@@ -40,7 +40,7 @@ autónomas es un ejemplo escrito en el archivo, no disponibilidad comercial.
 | `src/operaciones-plano.js` | Bandas, zonas, duplicación, selección y compatibilidad de mesas. |
 | `src/historial.js` | Deshacer y rehacer, con límites de estados y texto retenido. |
 | `src/eventos.js`, `src/exploracion.js` | Motor comercial puro y proyecciones y contornos del visor. |
-| `src/dibujo.js`, `src/interfaz.js`, `src/editor.js`, `src/zonas-editor.js`, `src/boletos-editor.js`, `src/persistencia.js` | Fuentes con DOM, después de las seis partes puras. |
+| `src/dibujo.js`, `src/interfaz.js`, `src/editor.js`, `src/zonas-editor.js`, `src/boletos-editor.js`, `src/vistas-editor.js`, `src/persistencia.js` | Fuentes con DOM, después de las seis partes puras. |
 | `construir.mjs` | Genera `index.html` y comprueba que esté sincronizado con `--check`. |
 | `src/conector.js`, `integracion/` | API de eventos y entrega generada con HTML/CSS/JS externos para CSP; no editar los archivos generados. |
 | `docs/INTEGRACION_EVENTOS_SINTAQUILLA.md` | Snapshot comercial, API pública, transporte y trabajo pendiente de servidor. |
@@ -113,7 +113,7 @@ publicar».
 
 ## Cómo editar las fuentes y el archivo generado
 
-Edita `src/`, no `index.html`: el generador sobrescribe este último. Las trece fuentes JavaScript
+Edita `src/`, no `index.html`: el generador sobrescribe este último. Las catorce fuentes JavaScript
 se concatenan en un único `<script>` clásico, sin `import` ni `export`, para conservar el ámbito y
 el orden de inicialización. `src/exploracion.js` termina en la marca «Fin de la parte sin DOM», que usa
 `pruebas.mjs`. Ejecuta `node construir.mjs` después de cada cambio y confirma con `--check`.
@@ -141,7 +141,7 @@ t = t.replace(de, () => a);   // funcion, nunca cadena
 
 El `<script>` generado une `src/modelo.js`, `src/mapas.js`, `src/operaciones-plano.js`,
 `src/historial.js`, `src/eventos.js` y `src/exploracion.js` antes del DOM. Después une
-`src/dibujo.js`, `src/interfaz.js`, `src/editor.js`, `src/zonas-editor.js`, `src/boletos-editor.js`, `src/persistencia.js` y `src/conector.js`,
+`src/dibujo.js`, `src/interfaz.js`, `src/editor.js`, `src/zonas-editor.js`, `src/boletos-editor.js`, `src/vistas-editor.js`, `src/persistencia.js` y `src/conector.js`,
 en ese orden. Las funciones puras comparten ámbito clásico; los archivos separan responsabilidades,
 sin importaciones en la aplicación. El generador y las mediciones se ejecutan en Node.
 Dentro de cada fuente, las secciones están separadas por
@@ -221,6 +221,14 @@ comentarios `// ----`.
     `firmaDeEvento` y `motivoCambioDeEvento` en `src/eventos.js`; API y transporte en `src/conector.js`.
 
 ## Reglas que no se deben romper
+
+- **Capas y revisión visual.** `capaEditor`, `numerosEditor` y el realce son transitorios.
+  Disponibilidad muestra el estado local. La simulación siempre usa boletos. El editor y la
+  exportación comparten `problemasDeCatalogo`. Conserva el orden de errores al exportar.
+  `revisionDeLugares` agrupa por nivel y zona, y mantiene cada grupo mixto entero. Cambiar
+  de piso exige recuperar el lote por clave sobre los objetos regenerados. Elegir un aviso
+  solo selecciona y encuadra. La confirmación explícita revisa los IDs y la zona del lote
+  antes de registrar un solo cambio. Nunca confirmar otros lotes al revisar uno.
 
 - **Borrador de boletos por evento.** El inspector comparte `lugaresEditor` con zonas.
   `preverBoletos` y `asignarBoletos` operan por ID sobre los lugares libres del nivel visible.
