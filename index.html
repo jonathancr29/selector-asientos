@@ -486,7 +486,39 @@
 .interfaz-zonas .ico { width: 16px; height: 16px; fill: currentColor; }
 .app.en-zonas { grid-template-columns: clamp(212px, 20vw, 290px) minmax(0, 1fr) clamp(260px, 24vw, 344px); }
 .en-zonas .lateral-herramientas > :not(#catalogo-editor), .en-zonas #herramientas-editor,
-.en-zonas .encabezado > :not(#nivel-vista) { display: none; }
+.en-zonas .encabezado > :not(#nivel-vista, #capas-editor, #leyenda-boletos) { display: none; }
+.en-zonas .encabezado { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+#capas-editor, #leyenda-boletos { display: none; }
+.en-zonas #capas-editor { display: flex; margin-left: auto; }
+.en-zonas #leyenda-boletos:not([hidden]) { display: flex; gap: 6px 16px; flex-wrap: wrap; width: 100%; font-size: 12px; }
+#leyenda-boletos > span { display: inline-flex; align-items: center; gap: 5px; }
+.selector-editor { display: flex; padding: 3px; background: var(--fondo); border-radius: 9px; }
+.selector-editor button { flex: 1; white-space: nowrap; background: transparent; border: none; padding: 4px 9px; min-height: 30px; }
+.selector-editor button[aria-pressed=true] { color: var(--realce); font-weight: 600; background: var(--fondo-panel); box-shadow: 0 1px 4px #132a5126; }
+.panel-asignacion:not([hidden]) { display: flex; flex: 1; flex-direction: column; gap: 12px; }
+.evento-editor { border-left: 3px solid var(--realce); padding-left: 10px; }
+#tipos-boleto { display: grid; gap: 7px; }
+#tipos-boleto label { border: 1px solid var(--borde); border-radius: 8px; padding: 10px 8px; display: flex;
+  align-items: center; gap: 6px; cursor: pointer; font-size: 13px; }
+#tipos-boleto label:has(:checked), #tipos-boleto label:hover { background: var(--realce-velo); border-color: var(--acento); }
+#tipos-boleto .ico { flex: none; width: 19px; height: 19px; }
+#tipos-boleto strong { margin-left: auto; font-size: 12px; }
+#cobertura-boletos { grid-column: 1/-1; font-weight: 600; color: var(--realce); }
+#panel-boletos { gap: 9px; }
+#panel-boletos legend { padding-top: 2px; }
+#tipos-boleto input { accent-color: var(--acento); margin: 0; width: 16px; height: 16px; flex: none; }
+#subtotal-boleto:not([hidden]) { display: flex; align-items: center; justify-content: space-between; gap: 6px; margin-top: 8px; font-variant-numeric: tabular-nums; }
+#subtotal-boleto strong { font-size: 16px; }
+#asignar-boleto { width: 100%; min-height: 42px; margin-top: 10px; }
+#cuenta-prueba { margin: 20px 0; font-size: 18px; font-weight: 600; }
+#cuenta-prueba p { font-size: 14px; margin-bottom: 8px; }
+.prueba-boletos .cabecera-editor :is(nav, #historial-editor, #vista-editor, #guardar-editor),
+.prueba-boletos #inspector-editor > :not(#compra-prueba), .prueba-boletos #capas-editor,
+.prueba-boletos .lateral-herramientas { display: none; }
+.prueba-boletos #volver-boletos { margin-left: auto; }
+.app.en-zonas.prueba-boletos { grid-template-columns: minmax(0, 1fr) clamp(230px, 24vw, 344px); }
+.prueba-boletos #plano .butaca[aria-disabled=true] { opacity: .5; cursor: default; }
+.prueba-boletos #plano .butaca:not([aria-disabled=true]) { cursor: pointer; }
 .en-zonas .centro { padding: 0; background: var(--fondo-plano); }
 .en-zonas .encabezado, .en-zonas .barra-estado { margin: 0; padding: 9px 14px; }
 .en-zonas .pestanas-niveles { padding: 0; }
@@ -635,6 +667,9 @@ dialog.interfaz-zonas form > div, #paleta-editor { display: flex; justify-conten
     <symbol id="i-anterior" viewBox="0 -960 960 960"><path d="m406-481 177 177q9 9 8.5 21t-9.5 21q-9 9-21.5 9t-21.5-9L341-460q-5-5-7-10t-2-11q0-6 2-11t7-10l199-199q9-9 21.5-9t21.5 9q9 9 9 21.5t-9 21.5L406-481Z"></path></symbol>
     <symbol id="i-siguiente" viewBox="0 -960 960 960"><path d="M530-481 353-658q-9-9-8.5-21t9.5-21q9-9 21.5-9t21.5 9l198 198q5 5 7 10t2 11q0 6-2 11t-7 10L396-261q-9 9-21 8.5t-21-9.5q-9-9-9-21.5t9-21.5l176-176Z"></path></symbol>
     <symbol id="i-cerrar" viewBox="0 -960 960 960"><path d="M480-438 270-228q-9 9-21 9t-21-9q-9-9-9-21t9-21l210-210-210-210q-9-9-9-21t9-21q9-9 21-9t21 9l210 210 210-210q9-9 21-9t21 9q9 9 9 21t-9 21L522-480l210 210q9 9 9 21t-9 21q-9 9-21 9t-21-9L480-438Z"></path></symbol>
+    <symbol id="i-boleto" viewBox="0 0 24 24">
+    <path stroke="currentColor" fill="none" stroke-width="1.8" d="M3 5h18v4a3 3 0 0 0 0 6v4H3v-4a3 3 0 0 0 0-6Z M15 5v3m0 3v2m0 3v3"/>
+    </symbol>
   </defs>
 </svg>
 <div class="app" id="app">
@@ -652,6 +687,7 @@ dialog.interfaz-zonas form > div, #paleta-editor { display: flex; justify-conten
       <button type="button" id="rehacer" aria-label="Rehacer" data-tooltip="Rehacer" aria-keyshortcuts="Control+Shift+Z Meta+Shift+Z Control+Y" disabled>Rehacer</button>
     </div>
     <button id="vista-editor"><svg class="ico" aria-hidden="true"><use href="#i-ver"></use></svg>Vista previa</button>
+    <button id="volver-boletos" hidden>← Volver al editor</button>
     <button id="guardar-editor" class="primario">Guardar</button>
   </header>
   <dialog id="dialogo-guardar" class="interfaz-zonas" aria-labelledby="titulo-guardar">
@@ -672,6 +708,7 @@ dialog.interfaz-zonas form > div, #paleta-editor { display: flex; justify-conten
       <div id="atajos-filas"><h3>Seleccionar filas</h3><div id="filas-editor"></div></div>
       <div class="aforo-editor"><span>Aforo del nivel</span><strong id="capacidad-editor"></strong>
         <div id="barra-aforo" aria-hidden="true"></div><span id="detalle-aforo"></span>
+        <span id="cobertura-boletos" hidden></span>
       </div>
     </section>
     <details class="grupo" open>
@@ -799,6 +836,11 @@ dialog.interfaz-zonas form > div, #paleta-editor { display: flex; justify-conten
       </div>
       <p class="aforo" id="aforo"></p>
       <div id="nivel-vista" class="pestanas-niveles" role="tablist" aria-label="Niveles del recinto"></div>
+      <div id="capas-editor" class="interfaz-zonas selector-editor" role="group" aria-label="Colorear plano por">
+        <button id="capa-zonas" aria-pressed="true">Zonas</button>
+        <button id="capa-boletos" aria-pressed="false">Boletos</button>
+      </div>
+      <div id="leyenda-boletos" class="interfaz-zonas" hidden></div>
       <section id="explorador-zonas" class="explorador-zonas" aria-label="Explorar zonas">
         <div class="zonas-controles">
           <span>Explorar zonas</span>
@@ -920,6 +962,11 @@ dialog.interfaz-zonas form > div, #paleta-editor { display: flex; justify-conten
   <!-- Lateral derecho, solo en modo editor: guardar el mapa y el diseño de la sala. -->
   <aside class="lateral lateral-configuracion" id="lateral-configuracion" aria-label="Piezas del plano" hidden>
     <section id="inspector-editor" class="interfaz-zonas">
+      <div id="compra-prueba" hidden>
+        <h2 id="titulo-prueba"></h2><p>Simulación por lugar · MXN</p>
+        <div id="cuenta-prueba" role="status"></div>
+        <button id="vaciar-prueba">Vaciar selección</button>
+      </div>
       <div class="titulo-seleccion"><h2>Selección</h2><button id="limpiar-lugares" aria-label="Limpiar selección">×</button></div>
       <strong id="cuenta-lugares" aria-live="polite"></strong>
       <p id="origen-lugares"></p>
@@ -927,11 +974,35 @@ dialog.interfaz-zonas form > div, #paleta-editor { display: flex; justify-conten
         <button id="todos-lugares">Todo el nivel</button>
         <button id="grupo-lugares" hidden></button>
       </div>
+      <div class="selector-editor" role="group" aria-label="Asignar a los lugares">
+        <button id="editar-boletos" aria-pressed="false"><svg class="ico" aria-hidden="true"><use href="#i-boleto"></use></svg>Boleto</button>
+        <button id="editar-zonas" aria-pressed="true"><svg class="ico" aria-hidden="true"><use href="#i-zona"></use></svg>Zona física</button>
+      </div>
+      <div class="panel-asignacion" id="panel-boletos" hidden>
+        <div class="evento-editor"><strong id="nombre-evento-editor"></strong><p id="fecha-evento-editor"></p></div>
+        <fieldset><legend>Tipo de boleto · MXN</legend><div id="tipos-boleto"></div></fieldset>
+        <div class="acciones-lugares">
+          <button id="sin-boleto"></button><button id="quitar-boleto">Quitar boleto</button>
+        </div>
+        <div class="confirmacion-zona">
+          <p id="actuales-boletos"></p>
+          <p id="impacto-boleto" role="status"></p>
+          <div id="subtotal-boleto"><span></span><strong></strong></div>
+          <button class="primario" id="asignar-boleto">Asignar boleto</button>
+        </div>
+        <div>
+          <p>El mapa se guarda aparte. Descarga los boletos antes de salir.</p>
+          <button class="enlace-zona" id="cargar-boletos">Abrir boletos</button>
+          <input id="archivo-boletos" type="file" accept=".json,application/json" hidden>
+        </div>
+      </div>
+      <div class="panel-asignacion" id="panel-zonas">
       <fieldset id="destinos-editor"><legend>Zona física de destino</legend><div id="zonas-destino"></div></fieldset>
       <button class="enlace-zona" id="crear-desde-seleccion">＋ Crear con selección</button>
       <div class="confirmacion-zona">
         <p id="impacto-zona" role="status"></p>
         <button class="primario" id="asignar-lugares">Asignar zona</button>
+      </div>
       </div>
     </section>
     <!-- Solo en modo editor. Los botones de pieza actuan sobre la pieza activa. -->
@@ -5051,6 +5122,11 @@ const TIPOS_REFERENCIA_EVENTO = ['nivel', 'zona', 'sector', 'fila', 'grupo', 'lu
 const ESTADOS_EVENTO = ['libre', 'reservado', 'vendido', 'desconocido'];
 const idDeEventoValido = (id) => typeof id === 'string' && /^[A-Za-z][A-Za-z0-9_-]{2,99}$/.test(id);
 
+function categoriaValida(c) {
+  return c && idDeEventoValido(c.id) && typeof c.nombre === 'string' && c.nombre.trim() &&
+    c.nombre.length <= 80 && typeof c.activa === 'boolean' && esEntero(c.precioCentavos, 0, PRECIO_MAXIMO);
+}
+
 function referenciasDeLugar(p) {
   return { nivel: p.level.id, zona: p.physical_zone.id, sector: p.sector?.id,
     fila: p.physical_row?.id, grupo: p.physical_group?.id, lugar: p.local_place_id };
@@ -5110,8 +5186,7 @@ function resolverEventoDeRecinto(recinto, dato) {
       !lista(dato.grupos, BUTACAS_MAXIMAS) || !lista(dato.lugares, BUTACAS_MAXIMAS)) return error('listas del evento inválidas');
   const categorias = new Map();
   for (const c of dato.categorias) {
-    if (!c || !idDeEventoValido(c.id) || categorias.has(c.id) || typeof c.nombre !== 'string' || !c.nombre.trim() ||
-        c.nombre.length > 80 || typeof c.activa !== 'boolean' || !esEntero(c.precioCentavos, 0, PRECIO_MAXIMO)) return error('categoría o precio del evento inválido');
+    if (!categoriaValida(c) || categorias.has(c.id)) return error('categoría o precio del evento inválido');
     categorias.set(c.id, { id: c.id, nombre: c.nombre, activa: c.activa, precioCentavos: c.precioCentavos });
   }
   const exclusiones = Object.create(null);
@@ -5290,6 +5365,80 @@ function solicitudDeSeleccionEvento(ids, evento, cantidades = new Map()) {
     state_version: evento.cabecera.versionEstado, event_place_ids: lugares, event_group_ids: [...grupos],
     ...(evento.version === 2 ? { accesos_generales: generales } : {}) },
     cantidad: ids.size + cantidadGeneral, totalCentavos };
+}
+
+// ---- Borrador parcial para lugares individuales. Nunca habilita compra ni reservas.
+function leerBorradorBoletos(dato, revision, lugares) {
+  const e = dato?.evento;
+  if (dato?.formato !== 'sintaquilla/borrador-boletos' || dato.version !== 1 ||
+      !idDeEventoValido(e?.id) || typeof e.nombre !== 'string' || !e.nombre.trim() || e.nombre.length > 180 ||
+      e.moneda !== 'MXN' || (e.fecha !== undefined && (typeof e.fecha !== 'string' || e.fecha.length > 80))) {
+    return { motivo: 'Borrador de boletos inválido.' };
+  }
+  if (e.revision?.recintoId !== revision.recintoId || e.revision.numero !== revision.numero) {
+    return { motivo: 'El borrador corresponde a otro recinto o revisión.' };
+  }
+  if (!Array.isArray(dato.categorias) || dato.categorias.length > 20 ||
+      !Array.isArray(dato.asignaciones) || dato.asignaciones.length > BUTACAS_MAXIMAS) {
+    return { motivo: 'Listas de boletos inválidas.' };
+  }
+  const categorias = new Map();
+  for (const c of dato.categorias) {
+    if (!categoriaValida(c) || categorias.has(c.id)) return { motivo: 'Tipo de boleto inválido o repetido.' };
+    categorias.set(c.id, { id: c.id, nombre: c.nombre, precioCentavos: c.precioCentavos, activa: c.activa });
+  }
+  if (![...categorias.values()].some(c => c.activa)) return { motivo: 'No hay tipos de boleto activos.' };
+  const ids = new Set(lugares.map(b => b.id));
+  const asignaciones = new Map();
+  for (const a of dato.asignaciones) {
+    if (a?.tipo !== 'lugar' || !ids.has(a.id) || asignaciones.has(a.id) || !categorias.get(a.categoriaId)?.activa) {
+      return { motivo: 'Revisa los lugares, los tipos activos y las asignaciones repetidas.' };
+    }
+    asignaciones.set(a.id, a.categoriaId);
+  }
+  return { evento: { id: e.id, nombre: e.nombre, moneda: e.moneda, fecha: e.fecha,
+    revision: { recintoId: revision.recintoId, numero: revision.numero } }, categorias, asignaciones };
+}
+
+function documentoBoletos(borrador, lugares) {
+  const asignaciones = [];
+  for (const { id } of lugares) {
+    const categoriaId = borrador.asignaciones.get(id);
+    if (categoriaId) asignaciones.push({ tipo: 'lugar', id, categoriaId });
+  }
+  return { formato: 'sintaquilla/borrador-boletos', version: 1, evento: borrador.evento,
+    categorias: [...borrador.categorias.values()], asignaciones };
+}
+
+// La vista previa y la confirmacion usan los mismos IDs visibles. null quita el boleto.
+function preverBoletos(borrador, visibles, seleccion, destino) {
+  const tipo = borrador.categorias.get(destino);
+  if (destino !== null && !tipo?.activa) return { motivo: 'Elige un tipo de boleto activo.' };
+  const cambios = [];
+  const actuales = new Set();
+  let omitidos = 0;
+  let reemplazos = 0;
+  for (const id of seleccion) {
+    if (visibles.get(id)?.estado !== 'libre') { omitidos++; continue; }
+    const anterior = borrador.asignaciones.get(id) ?? null;
+    actuales.add(anterior);
+    if (anterior === destino) continue;
+    if (anterior !== null) reemplazos++;
+    cambios.push(id);
+  }
+  const cantidad = seleccion.size - omitidos;
+  return { cambios, actuales, omitidos, reemplazos, cantidad, totalCentavos: cantidad * (tipo?.precioCentavos ?? 0) };
+}
+
+function asignarBoletos(borrador, visibles, seleccion, destino) {
+  const previa = preverBoletos(borrador, visibles, seleccion, destino);
+  if (!previa.cambios?.length) return previa;
+  const asignaciones = new Map(borrador.asignaciones);
+  for (const id of previa.cambios) {
+    if (destino === null) asignaciones.delete(id);
+    else asignaciones.set(id, destino);
+  }
+  return { ...previa, asignaciones };
 }
 // Exploración visual: nunca modifica pertenencias, selección ni datos del evento.
 function resumenDeZona(lista, evento = null) {
@@ -5880,16 +6029,17 @@ function dibujarButacas() {
     const amplia = b.siluetaAmplia || b.butacaNumerada || b.accesoGeneral;
     const numerada = b.butacaNumerada && !b.accesoGeneral;
     const seleccionable = b.estado === 'libre';
-    const elegida = seleccionando ? lugaresEditor.has(b.id)
+    const elegida = probandoBoletos ? cestaPrueba.has(b.id) : seleccionando ? lugaresEditor.has(b.id)
       : modo === 'editor' && herramienta === 'fisica' ? seleccionFisica.has(b.id) : elegidas.has(b.id);
     // Al bloquear, cada butaca es un checkbox de «bloqueada»; las ocupadas no se tocan.
     // Con el pincel, cada butaca es un checkbox de «de la zona elegida», marcada con la
     // palomita si ya es de esa zona. Las ocupadas no cambian de zona.
     const dePincel = pintando && b.zona === pincel;
     const marcada = bloqueando ? b.estado === 'bloqueada' : pintando ? dePincel : elegida;
-    const inactiva = b.accesoGeneral ? false : numerando ? false : bloqueando || pintando ? b.estado === 'ocupada' : !seleccionable;
+    const boleto = seleccionando && (capaBoletos || probandoBoletos) ? boletoDeLugar(b) : null;
+    const inactiva = probandoBoletos ? !boleto : b.accesoGeneral ? false : numerando ? false : bloqueando || pintando ? b.estado === 'ocupada' : !seleccionable;
     const g = anteriores.get(b.id) || nodo('g', { role: 'checkbox' });
-    if (seleccionando) g.style.setProperty('--zona', coloresEditor.get(b.zona));
+    if (seleccionando) g.style.setProperty('--zona', capaBoletos || probandoBoletos ? colorBoleto(boleto) : coloresEditor.get(b.zona));
     else if (g.style.length) g.style.removeProperty('--zona');
     if (!anteriores.has(b.id)) {
       g.dataset.id = b.id;
@@ -5921,7 +6071,8 @@ function dibujarButacas() {
       (modo === 'editor' && herramienta === 'fisica' && seleccionFisica.has(b.id) ? ' fisica-seleccionada' : '') +
       (elegida || dePincel ? ' elegida' : '') +
       (piezasActivas.has(pieza) && modo === 'editor' && !conButacas() ? ' de-pieza-activa' : '');
-    const etiqueta = etiquetaDe(b) + (bloqueando
+    const etiqueta = etiquetaDe(b) + (seleccionando && (capaBoletos || probandoBoletos) && seleccionable
+      ? etiquetaBoleto(boleto) : '') + (bloqueando
       ? (b.estado === 'ocupada' ? ', ocupada' : ', bloquear')
       : pintando ? ', zona ' + zonas[b.zona].nombre + (b.estado === 'ocupada' ? ', ocupada' : '')
       : (b.accesoGeneral ? '' : b.motivoEvento ? ', ' + b.motivoEvento : seleccionable ? '' : ', ' + b.estado));
@@ -6942,7 +7093,7 @@ svg.addEventListener('pointerdown', (e) => {
       x: e.clientX, y: e.clientY, movido: 0,
       // Con la herramienta de zona o de bloqueo, arrastrar dibuja un rectangulo en vez
       // de mover el plano; Alt lo deshace (zona de siempre, o desbloquear).
-      area: modo === 'editor' && ['zona', 'bloquear', 'seleccion'].includes(herramienta) && !soloMover
+      area: modo === 'editor' && !probandoBoletos && ['zona', 'bloquear', 'seleccion'].includes(herramienta) && !soloMover
         ? { desde: celdaBajo(e), alt: e.altKey, suma: e.ctrlKey || e.metaKey } : null,
       // Colocando piezas, arrastrar el fondo las selecciona; con Ctrl, se suman a las
       // que ya estaban.
@@ -7229,7 +7380,7 @@ svg.addEventListener('keydown', (e) => {
   }
   const elemento = e.target.closest('.butaca');
   if (!elemento) return;
-  const porArea = modo === 'editor' && ['zona', 'bloquear', 'seleccion'].includes(herramienta);
+  const porArea = modo === 'editor' && !probandoBoletos && ['zona', 'bloquear', 'seleccion'].includes(herramienta);
   if (e.key === 'Escape' && areaTeclado) {
     e.preventDefault();
     limpiarArea();
@@ -7577,14 +7728,18 @@ function fotoDelPlano() {
 
 function actualizarEstadoEdicion() {
   const historial = historiales[tipoActual];
-  document.getElementById('borrador-editor').textContent = historial?.tieneCambios() ? 'Sin guardar' : 'Borrador';
-  document.getElementById('deshacer').disabled = !historial || !historial.puedeDeshacer();
-  document.getElementById('rehacer').disabled = !historial || !historial.puedeRehacer();
+  const activo = editandoBoletos ? borradorBoletos.historial : historial;
+  document.getElementById('borrador-editor').textContent = probandoBoletos ? 'Vista previa'
+    : activo?.tieneCambios() ? (editandoBoletos ? 'Sin descargar' : 'Sin guardar') : 'Borrador';
+  document.getElementById('deshacer').disabled = !activo?.puedeDeshacer();
+  document.getElementById('rehacer').disabled = !activo?.puedeRehacer();
   document.getElementById('estado-guardado').textContent = historial && historial.tieneCambios()
     ? 'Cambios sin guardar en este plano.' : 'Sin cambios pendientes.';
 }
 
 function restaurarEdicion(accion) {
+  if (probandoBoletos) return;
+  if (editandoBoletos) return restaurarBoletos(accion);
   const actual = planoEditable();
   const historial = historiales[tipoActual];
   const estado = historial && historial[accion]();
@@ -8475,7 +8630,7 @@ document.getElementById('deshacer').addEventListener('click', () => restaurarEdi
 document.getElementById('rehacer').addEventListener('click', () => restaurarEdicion('rehacer'));
 document.addEventListener('keydown', (e) => {
   if (modo !== 'editor' || !(e.ctrlKey || e.metaKey) || e.altKey ||
-      e.target.closest('input, textarea, select, [contenteditable]')) return;
+      e.target.closest('input:not([name="tipo-boleto"]), textarea, select, [contenteditable]')) return;
   const tecla = e.key.toLowerCase();
   const accion = tecla === 'z' ? (e.shiftKey ? 'rehacer' : 'deshacer')
     : tecla === 'y' && !e.shiftKey ? 'rehacer' : null;
@@ -8878,6 +9033,7 @@ function reiniciarLugares() {
 
 function prepararEditorZonas() {
   const activo = modo === 'editor' && herramienta === 'seleccion';
+  prepararBoletos(activo);
   controlZona('app').classList.toggle('en-zonas', activo);
   controlZona('modo-diseno').setAttribute('aria-pressed', String(!activo));
   controlZona('modo-zonas').setAttribute('aria-pressed', String(activo));
@@ -8897,11 +9053,16 @@ function abrirSeccionEditor(nueva) {
 
 controlZona('modo-zonas').onclick = () => abrirSeccionEditor('seleccion');
 controlZona('modo-diseno').onclick = () => abrirSeccionEditor('mesas');
-controlZona('vista-editor').onclick = () => { cambiarModo('vista'); controlZona('modo-editor').focus(); };
+controlZona('vista-editor').onclick = () => {
+  if (editandoBoletos) return alternarPruebaBoletos(true);
+  cambiarModo('vista');
+  controlZona('modo-editor').focus();
+};
 controlZona('menos-editor').onclick = () => controlZona('alejar').click();
 controlZona('mas-editor').onclick = () => controlZona('acercar').click();
 controlZona('ajustar-editor').onclick = () => controlZona('ajustar').click();
 controlZona('guardar-editor').onclick = () => {
+  if (editandoBoletos) return descargarBoletos();
   controlZona('nombre-guardar').value = controlZona('nombre-mapa').value;
   controlZona('dialogo-guardar').showModal();
   controlZona('nombre-guardar').select();
@@ -8920,29 +9081,31 @@ controlZona('form-guardar-editor').onsubmit = (e) => {
 const claveFilaEditor = (b) => JSON.stringify([b.zona, b.sectorFisico?.id, b.filaFisica?.id, b.fila]);
 
 function seleccionarLugares(lista, sumar = false, restar = false) {
+  if (probandoBoletos) return;
   limpiarArea();
   const siguientes = new Set(sumar || restar ? lugaresEditor : []);
   for (const b of lista) {
     if (restar) siguientes.delete(b.id);
     else siguientes.add(b.id);
   }
-  // Tocar solo los nodos que cambian. Las marcas de ocupacion y bloqueo prevalecen.
-  function marcar(id, valor) {
-    const b = porId.get(id);
-    b.nodo.classList.toggle('elegida', valor);
-    b.nodo.setAttribute('aria-checked', String(valor));
-    b.nodo._apariencia = null;
-    if (valor) { lugaresEditor.add(id); ponerMarca(b); }
-    else { lugaresEditor.delete(id); b.nodo.querySelector('.marca-elegida')?.remove(); }
-  }
-  for (const id of lugaresEditor) if (!siguientes.has(id)) marcar(id, false);
-  for (const id of siguientes) if (!lugaresEditor.has(id)) marcar(id, true);
+  for (const id of lugaresEditor) if (!siguientes.has(id)) marcarLugarEditor(lugaresEditor, porId.get(id), false);
+  for (const id of siguientes) if (!lugaresEditor.has(id)) marcarLugarEditor(lugaresEditor, porId.get(id), true);
   ultimoLugarEditor = restar ? null : lista.at(-1)?.id;
   actualizarInspectorZonas();
   anunciar(ayudaSeleccionLugares);
 }
 
+// Tocar solo los nodos que cambian. Las marcas de ocupacion y bloqueo prevalecen.
+function marcarLugarEditor(conjunto, b, valor) {
+  b.nodo.classList.toggle('elegida', valor);
+  b.nodo.setAttribute('aria-checked', String(valor));
+  b.nodo._apariencia = null;
+  if (valor) { conjunto.add(b.id); ponerMarca(b); }
+  else { conjunto.delete(b.id); b.nodo.querySelector('.marca-elegida')?.remove(); }
+}
+
 function elegirLugarEditor(b, e) {
+  if (probandoBoletos) return probarLugar(b);
   const anterior = porId.get(ultimoLugarEditor);
   if (e.shiftKey && anterior && !b.grupo && !anterior.grupo && claveFilaEditor(anterior) === claveFilaEditor(b)) {
     const fila = filasEditor.get(claveFilaEditor(b));
@@ -8961,6 +9124,10 @@ controlZona('grupo-lugares').onclick = () => {
 };
 document.addEventListener('keydown', (e) => {
   if (herramienta !== 'seleccion' || e.defaultPrevented || e.target.closest('dialog')) return;
+  if (probandoBoletos) {
+    if (e.key === 'Escape') alternarPruebaBoletos(false);
+    return;
+  }
   if (e.key === 'Escape') {
     if (arrastre?.area) { arrastre = null; limpiarArea(); anunciar('Área cancelada.'); }
     else seleccionarLugares([]);
@@ -9053,6 +9220,7 @@ function dibujarEditorZonas() {
     }
     secciones.get(clave).append(botonLugares(lista, b.fila, nombre + ', fila ' + b.fila));
   }
+  dibujarPanelBoletos();
   actualizarInspectorZonas();
 }
 
@@ -9073,6 +9241,7 @@ function actualizarInspectorZonas() {
   for (const [boton, lista] of botonesLugares) {
     boton.setAttribute('aria-pressed', String(Boolean(lista.length) && lista.every(b => lugaresEditor.has(b.id))));
   }
+  if (editandoBoletos) return actualizarInspectorBoletos();
   const previa = n && destinoEditor ? preverZonaDeLugares(planoEditable(), butacasVisibles(), lugaresEditor, destinoEditor) : null;
   const cambios = previa?.cambios?.length || 0;
   const omitidas = previa?.ocupadas || 0;
@@ -9082,12 +9251,14 @@ function actualizarInspectorZonas() {
       (omitidas ? ' · ' + omitidas + ' sin mover por ocupación' : '') +
       (cambios && planoEditable().modoNumeracion !== 'oficial' ? '. Se recalculará la numeración automática.' : '');
   controlZona('asignar-lugares').disabled = !cambios;
+  if (cambios && borradorBoletos.asignaciones.size) controlZona('impacto-zona').textContent += ' Se conservan los boletos.';
 }
 
 function confirmarLugares(plano, zona) {
   const resultado = asignarZonaDeLugares(plano, butacasVisibles(), lugaresEditor, zona);
   if (resultado.motivo || !resultado.cambios.length) return resultado.motivo || 'No hay lugares que cambiar.';
   planos[tipoActual] = resultado.plano;
+  capaBoletos = false;
   destinoEditor = zona;
   regenerar(plural(resultado.cambios.length, 'lugar asignado', 'lugares asignados') + ' a «' +
     plano.zonas.find(z => z.id === zona).nombre + '».' + (resultado.ocupadas ? ' Sin mover por ocupación: ' + resultado.ocupadas + '.' : ''));
@@ -9173,6 +9344,266 @@ controlZona('form-zona-editor').onsubmit = (e) => {
   controlZona('zonas-origen').querySelector('[data-zona="' + id + '"]').nextElementSibling.focus();
 };
 
+// ---- Un borrador por sesion de plano. Su historial nunca se serializa con el recinto.
+const boletosPorPlano = new WeakMap();
+const cestaPrueba = new Set();
+let borradorBoletos = null;
+let editandoBoletos = false;
+let capaBoletos = false;
+let probandoBoletos = false;
+
+function ejemploBoletos(revision) {
+  return leerBorradorBoletos({
+    formato: 'sintaquilla/borrador-boletos', version: 1,
+    evento: { id: 'demo_jazz', nombre: 'Noche de jazz', moneda: 'MXN', fecha: '18 abr 2027 · 20:00', revision },
+    categorias: [
+      { id: 'vip', nombre: 'VIP', precioCentavos: 120000, activa: true },
+      { id: 'preferente', nombre: 'Preferente', precioCentavos: 85000, activa: true },
+      { id: 'general', nombre: 'General', precioCentavos: 50000, activa: true },
+    ], asignaciones: [],
+  }, revision, []);
+}
+
+function iniciarBoletos(datos) {
+  const activas = [...datos.categorias.values()].filter(c => c.activa);
+  const colores = new Map(activas.map((c, i) => [c.id, i < 3 ? paletaEditor[[1, 0, 2][i]]
+    : i < paletaEditor.length ? paletaEditor[i] : 'hsl(' + (i * 137 % 360) + ', 55%, 42%)']));
+  const historial = crearHistorial({ firma: JSON.stringify([...datos.asignaciones]) });
+  borradorBoletos = { ...datos, historial, colores, destino: activas[0].id };
+  boletosPorPlano.set(historiales[tipoActual], borradorBoletos);
+}
+
+function prepararBoletos(activo) {
+  if (!activo) {
+    if (!borradorBoletos) return;
+    borradorBoletos = null;
+    editandoBoletos = capaBoletos = probandoBoletos = false;
+    cestaPrueba.clear();
+  } else {
+    const revision = planoEditable().revisionFisica;
+    const anterior = boletosPorPlano.get(historiales[tipoActual]);
+    if (anterior?.evento.revision.recintoId === revision.recintoId && anterior.evento.revision.numero === revision.numero) {
+      borradorBoletos = anterior;
+    } else iniciarBoletos(ejemploBoletos(revision));
+  }
+  actualizarControlesBoletos();
+}
+
+function actualizarControlesBoletos() {
+  controlZona('app').classList.toggle('prueba-boletos', probandoBoletos);
+  controlZona('guardar-editor').textContent = editandoBoletos ? 'Descargar boletos' : 'Guardar';
+  controlZona('historial-editor').setAttribute('aria-label', editandoBoletos ? 'Historial de boletos' : 'Historial del plano');
+  controlZona('editar-boletos').setAttribute('aria-pressed', String(editandoBoletos));
+  controlZona('editar-zonas').setAttribute('aria-pressed', String(!editandoBoletos));
+  controlZona('panel-zonas').hidden = editandoBoletos;
+  controlZona('panel-boletos').hidden = !editandoBoletos;
+  controlZona('volver-boletos').hidden = !probandoBoletos;
+  controlZona('compra-prueba').hidden = !probandoBoletos;
+  controlZona('capa-zonas').setAttribute('aria-pressed', String(!capaBoletos));
+  controlZona('capa-boletos').setAttribute('aria-pressed', String(capaBoletos));
+  controlZona('leyenda-boletos').hidden = !(capaBoletos || probandoBoletos);
+  controlZona('cobertura-boletos').hidden = !(editandoBoletos || capaBoletos);
+  actualizarEstadoEdicion();
+}
+
+const boletoDeLugar = b => b.estado === 'libre' && borradorBoletos.categorias.get(borradorBoletos.asignaciones.get(b.id));
+const colorBoleto = c => borradorBoletos.colores.get(c?.id) || '#9ba7ba';
+
+function dibujarPanelBoletos() {
+  const { evento, categorias, destino } = borradorBoletos;
+  controlZona('nombre-evento-editor').textContent = evento.nombre + (evento.id === 'demo_jazz' ? ' · Ejemplo' : '');
+  controlZona('fecha-evento-editor').textContent = evento.fecha || evento.id;
+  const lista = controlZona('tipos-boleto');
+  const leyenda = controlZona('leyenda-boletos');
+  lista.replaceChildren();
+  leyenda.replaceChildren();
+  function clave(c) {
+    const elemento = document.createElement('span');
+    const muestra = document.createElement('span');
+    muestra.className = 'color-editor';
+    muestra.style.backgroundColor = colorBoleto(c);
+    elemento.append(muestra, c?.nombre || 'Sin boleto');
+    leyenda.append(elemento);
+  }
+  for (const c of categorias.values()) {
+    if (!c.activa) continue;
+    clave(c);
+    const opcion = document.createElement('label');
+    const icono = iconoDe('boleto');
+    icono.style.color = colorBoleto(c);
+    const precio = document.createElement('strong');
+    precio.textContent = dinero(c.precioCentavos);
+    const radio = document.createElement('input');
+    Object.assign(radio, { type: 'radio', name: 'tipo-boleto', value: c.id, checked: c.id === destino });
+    radio.onchange = () => { borradorBoletos.destino = c.id; actualizarInspectorBoletos(); };
+    opcion.append(icono, c.nombre, precio, radio);
+    lista.append(opcion);
+  }
+  clave(null);
+  actualizarCobertura();
+  if (probandoBoletos) resumirPrueba();
+}
+
+function actualizarCobertura() {
+  let pendientes = 0;
+  let asignados = 0;
+  for (const b of porId.values()) {
+    if (b.estado !== 'libre') continue;
+    if (boletoDeLugar(b)) asignados++;
+    else pendientes++;
+  }
+  controlZona('cobertura-boletos').textContent = asignados + ' con boleto · ' + pendientes + ' sin boleto';
+  controlZona('sin-boleto').textContent = pendientes ? pendientes + ' sin boleto' : asignados ? 'Todos con boleto' : 'Sin lugares libres';
+  controlZona('sin-boleto').disabled = !pendientes;
+}
+
+function actualizarInspectorBoletos() {
+  const { categorias, destino } = borradorBoletos;
+  const tipo = categorias.get(destino);
+  const { cambios, actuales, omitidos, reemplazos, cantidad, totalCentavos } =
+    preverBoletos(borradorBoletos, porId, lugaresEditor, destino);
+  const actual = categorias.get([...actuales][0]);
+  controlZona('actuales-boletos').textContent = !cantidad ? '' : actuales.size > 1
+    ? 'Varios tipos de boleto' : actual ? 'Boleto actual · ' + actual.nombre : 'Sin boleto asignado';
+  const efecto = !lugaresEditor.size ? 'Elige lugares del nivel visible.' : !cantidad ? ''
+    : !cambios.length ? 'La selección ya tiene este boleto.'
+    : plural(cambios.length, 'cambio', 'cambios') + (reemplazos ? ' · ' + plural(reemplazos, 'reemplazo', 'reemplazos') : '') + '.';
+  controlZona('impacto-boleto').textContent = [efecto, omitidos ? omitidos + ' sin cambiar por bloqueo u ocupación.' : ''].filter(Boolean).join(' ');
+  const subtotal = controlZona('subtotal-boleto');
+  subtotal.hidden = !cantidad;
+  subtotal.firstElementChild.textContent = cantidad + ' × ' + dinero(tipo.precioCentavos);
+  subtotal.lastElementChild.textContent = dinero(totalCentavos);
+  controlZona('asignar-boleto').disabled = !cambios.length;
+  controlZona('quitar-boleto').disabled = !cantidad || (actuales.size === 1 && !actual);
+}
+
+function mostrarCapaBoletos(valor, cambios) {
+  const alternando = capaBoletos !== valor;
+  capaBoletos = valor;
+  actualizarControlesBoletos();
+  if (alternando) reencuadrar(true);
+  if (alternando || !cambios) dibujarButacas();
+  else for (const id of cambios) {
+    const b = porId.get(id);
+    const tipo = boletoDeLugar(b);
+    b.nodo.style.setProperty('--zona', colorBoleto(tipo));
+    b.nodo.setAttribute('aria-label', etiquetaDe(b) + etiquetaBoleto(tipo));
+    b.nodo._apariencia = null;
+  }
+}
+
+const etiquetaBoleto = tipo => tipo ? ', ' + tipo.nombre + ', ' + dinero(tipo.precioCentavos) : ', sin boleto';
+
+function editarAsignaciones(valor) {
+  editandoBoletos = valor;
+  mostrarCapaBoletos(valor);
+  actualizarInspectorZonas();
+}
+
+function aplicarBoletos(destino) {
+  if (!editandoBoletos || probandoBoletos) return;
+  const resultado = asignarBoletos(borradorBoletos, porId, lugaresEditor, destino);
+  if (!resultado.asignaciones) return;
+  borradorBoletos.asignaciones = resultado.asignaciones;
+  borradorBoletos.historial.registrar({ firma: JSON.stringify([...resultado.asignaciones]) });
+  mostrarCapaBoletos(true, resultado.cambios);
+  actualizarCobertura();
+  actualizarInspectorBoletos();
+  anunciar(destino ? plural(resultado.cambios.length, 'boleto asignado', 'boletos asignados') + ' · ' +
+    borradorBoletos.categorias.get(destino).nombre : plural(resultado.cambios.length, 'boleto retirado', 'boletos retirados'));
+}
+
+function restaurarBoletos(accion) {
+  const estado = borradorBoletos.historial[accion]();
+  if (!estado) return;
+  borradorBoletos.asignaciones = new Map(JSON.parse(estado.firma));
+  mostrarCapaBoletos(true);
+  actualizarCobertura();
+  actualizarInspectorBoletos();
+  anunciar(accion === 'deshacer' ? 'Asignación deshecha.' : 'Asignación rehecha.');
+}
+
+controlZona('capa-boletos').onclick = () => mostrarCapaBoletos(true);
+controlZona('capa-zonas').onclick = () => mostrarCapaBoletos(false);
+controlZona('editar-boletos').onclick = () => editarAsignaciones(true);
+controlZona('editar-zonas').onclick = () => editarAsignaciones(false);
+controlZona('asignar-boleto').onclick = () => aplicarBoletos(borradorBoletos.destino);
+controlZona('quitar-boleto').onclick = () => aplicarBoletos(null);
+controlZona('sin-boleto').onclick = () => seleccionarLugares(butacasVisibles().filter(b => b.estado === 'libre' && !boletoDeLugar(b)));
+
+// ---- Simulacion local, sin tocar ni la seleccion de trabajo ni la de compra.
+function alternarPruebaBoletos(valor) {
+  limpiarArea();
+  cestaPrueba.clear();
+  probandoBoletos = valor;
+  actualizarControlesBoletos();
+  dibujarButacas();
+  reencuadrar(true);
+  if (valor) {
+    controlZona('titulo-prueba').textContent = controlZona('nombre-evento-editor').textContent;
+    resumirPrueba();
+  }
+  controlZona(valor ? 'volver-boletos' : 'vista-editor').focus();
+  anunciar(valor ? 'Prueba los lugares con boleto. Esta simulación no reserva.' : ayudaSeleccionLugares);
+}
+
+function probarLugar(b) {
+  if (!boletoDeLugar(b)) return anunciar('Este lugar no está disponible en la simulación.');
+  marcarLugarEditor(cestaPrueba, b, !cestaPrueba.has(b.id));
+  resumirPrueba();
+}
+
+function resumirPrueba() {
+  const cuenta = controlZona('cuenta-prueba');
+  const porTipo = new Map();
+  let total = 0;
+  for (const id of cestaPrueba) {
+    const tipo = borradorBoletos.categorias.get(borradorBoletos.asignaciones.get(id));
+    porTipo.set(tipo, (porTipo.get(tipo) || 0) + 1);
+    total += tipo.precioCentavos;
+  }
+  cuenta.replaceChildren();
+  for (const [tipo, n] of porTipo) {
+    const linea = document.createElement('p');
+    linea.textContent = tipo.nombre + ' · ' + n + ' × ' + dinero(tipo.precioCentavos);
+    cuenta.append(linea);
+  }
+  cuenta.append(plural(cestaPrueba.size, 'lugar', 'lugares') + ' · ' + dinero(total));
+  controlZona('vaciar-prueba').disabled = !cestaPrueba.size;
+}
+
+controlZona('vaciar-prueba').onclick = () => { cestaPrueba.clear(); dibujarButacas(); resumirPrueba(); };
+controlZona('volver-boletos').onclick = () => alternarPruebaBoletos(false);
+
+// ---- El archivo de trabajo puede estar incompleto. No se carga como evento de venta.
+function descargarBoletos() {
+  descargarDocumento(documentoBoletos(borradorBoletos, butacas), 'boletos-' + borradorBoletos.evento.id + '.json');
+  borradorBoletos.historial.marcarGuardado();
+  actualizarEstadoEdicion();
+  anunciar('Descarga de boletos iniciada. Guarda el mapa por separado.');
+}
+
+const archivoBoletos = controlZona('archivo-boletos');
+controlZona('cargar-boletos').onclick = () => archivoBoletos.click();
+archivoBoletos.onchange = async () => {
+  const archivo = archivoBoletos.files[0];
+  archivoBoletos.value = '';
+  if (!archivo) return;
+  if (archivo.size > ARCHIVO_MAXIMO) return anunciar('El archivo de boletos es demasiado grande.');
+  const sesion = borradorBoletos;
+  let dato;
+  try { dato = JSON.parse(await archivo.text()); }
+  catch { return anunciar('No se pudo leer el archivo de boletos.'); }
+  if (!editandoBoletos || probandoBoletos || sesion !== borradorBoletos) return;
+  const nuevo = leerBorradorBoletos(dato, planoEditable().revisionFisica, butacas);
+  if (nuevo.motivo) return anunciar(nuevo.motivo);
+  if (sesion.historial.tieneCambios() && !confirm('¿Reemplazar las asignaciones sin descargar de este evento?')) return;
+  iniciarBoletos(nuevo);
+  dibujarPanelBoletos();
+  editarAsignaciones(true);
+  anunciar('Boletos de «' + nuevo.evento.nombre + '» cargados.');
+};
+
 // ---------------------------------------------------------------------------
 // Resumen: agrupa por mesa cuando la butaca pertenece a una.
 // ---------------------------------------------------------------------------
@@ -9251,7 +9682,7 @@ function actualizarAforo(sala) {
   ].join(' · ');
 }
 
-function redibujar(tipo) {
+function redibujar(tipo, boletos = null) {
   if (eventoConectado && tipo !== tipoActual) { anunciar('El evento conserva su recinto y revisión.'); return; }
   zonaExplorada = null;
   palcoExplorado = null;
@@ -9268,6 +9699,7 @@ function redibujar(tipo) {
   salaActual = generarPlano(tipo, planos[tipo]);
   if (!planos[tipo]) planos[tipo] = planoDesdeSala(tipo, salaActual);
   if (!historiales[tipo]) historiales[tipo] = crearHistorial(fotoDelPlano());
+  if (boletos) boletosPorPlano.set(historiales[tipo], boletos);
   // Antes de dibujar: asi el DOM nace ya con la seleccion que sobrevive.
   const { ausentes, noLibres } = conciliarSeleccion(elegidas, butacas);
   completarMesasElegidas(elegidas, butacas);
@@ -9286,7 +9718,7 @@ function redibujar(tipo) {
 }
 
 window.addEventListener('beforeunload', (e) => {
-  if (!Object.values(historiales).some((h) => h.tieneCambios())) return;
+  if (!Object.values(historiales).some((h) => h.tieneCambios() || boletosPorPlano.get(h)?.historial.tieneCambios())) return;
   e.preventDefault();
   e.returnValue = '';
 });
@@ -9329,7 +9761,9 @@ function leerDestinoDeMapa(nombre, confirmar = false) {
     return;
   }
   if (confirmar && (local || almacen?.[nombre])) {
-    if (!confirm('Ya hay un mapa llamado «' + nombre + '». ¿Sobrescribirlo?')) return;
+    const pendiente = boletosPorPlano.get(historiales[claveDeMapa(nombre)])?.historial.tieneCambios();
+    if (!confirm('Ya hay un mapa llamado «' + nombre + '». ' +
+        (pendiente ? 'Se perderán sus boletos sin descargar. ' : '') + '¿Sobrescribirlo?')) return;
     // El almacen puede haber cambiado mientras el dialogo estaba abierto.
     return leerDestinoDeMapa(nombre);
   }
@@ -9379,11 +9813,14 @@ function guardarMapa() {
     return;
   }
   registrarMapa(mapa);
+  // Al guardar con otro nombre, el trabajo comercial acompana a la copia en memoria.
+  const boletos = boletosPorPlano.get(historiales[tipoActual]);
+  boletosPorPlano.delete(historiales[tipoActual]);
   historiales[tipoActual].marcarGuardado();
   delete planos[clave];   // lo guardado pasa a ser el punto de partida del mapa
   delete historiales[clave];
   construirSelector(clave);
-  redibujar(clave);
+  redibujar(clave, boletos);
   if (salaActual.niveles.some((n) => n.id === nivelAntes) && salaActual.nivel !== nivelAntes) cambiarNivelVista(nivelAntes);
   anunciar('Mapa «' + nombre + '» guardado en este navegador.');
 }
@@ -9403,7 +9840,9 @@ document.getElementById('publicar-revision').addEventListener('click', () => {
   const resultado = publicarRevisionFisica(candidato);
   salaActual = generarPlano(tipoActual, planos[tipoActual]); dibujarTodo();
   if (resultado.errores) { anunciar('No se congeló la revisión: ' + resultado.errores.slice(0, 3).join('; ') + '.'); return; }
-  if (!confirm('Congelar la revisión ' + candidato.revisionFisica.numero + ' con ' + resultado.catalogo.lugares.length +
+  const pendientes = boletosPorPlano.get(historiales[claveDeMapa(nombre)])?.historial.tieneCambios();
+  if (!confirm((pendientes ? 'Se perderán los boletos sin descargar. ' : '') +
+      'Congelar la revisión ' + candidato.revisionFisica.numero + ' con ' + resultado.catalogo.lugares.length +
       ' lugares. Sus IDs y ubicación quedarán cerrados; para editar crearás otra revisión. ¿Continuar?')) return;
   const almacen = leerDestinoDeMapa(nombre);
   if (almacen === undefined) return;

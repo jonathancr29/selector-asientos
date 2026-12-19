@@ -269,16 +269,17 @@ function dibujarButacas() {
     const amplia = b.siluetaAmplia || b.butacaNumerada || b.accesoGeneral;
     const numerada = b.butacaNumerada && !b.accesoGeneral;
     const seleccionable = b.estado === 'libre';
-    const elegida = seleccionando ? lugaresEditor.has(b.id)
+    const elegida = probandoBoletos ? cestaPrueba.has(b.id) : seleccionando ? lugaresEditor.has(b.id)
       : modo === 'editor' && herramienta === 'fisica' ? seleccionFisica.has(b.id) : elegidas.has(b.id);
     // Al bloquear, cada butaca es un checkbox de «bloqueada»; las ocupadas no se tocan.
     // Con el pincel, cada butaca es un checkbox de «de la zona elegida», marcada con la
     // palomita si ya es de esa zona. Las ocupadas no cambian de zona.
     const dePincel = pintando && b.zona === pincel;
     const marcada = bloqueando ? b.estado === 'bloqueada' : pintando ? dePincel : elegida;
-    const inactiva = b.accesoGeneral ? false : numerando ? false : bloqueando || pintando ? b.estado === 'ocupada' : !seleccionable;
+    const boleto = seleccionando && (capaBoletos || probandoBoletos) ? boletoDeLugar(b) : null;
+    const inactiva = probandoBoletos ? !boleto : b.accesoGeneral ? false : numerando ? false : bloqueando || pintando ? b.estado === 'ocupada' : !seleccionable;
     const g = anteriores.get(b.id) || nodo('g', { role: 'checkbox' });
-    if (seleccionando) g.style.setProperty('--zona', coloresEditor.get(b.zona));
+    if (seleccionando) g.style.setProperty('--zona', capaBoletos || probandoBoletos ? colorBoleto(boleto) : coloresEditor.get(b.zona));
     else if (g.style.length) g.style.removeProperty('--zona');
     if (!anteriores.has(b.id)) {
       g.dataset.id = b.id;
@@ -310,7 +311,8 @@ function dibujarButacas() {
       (modo === 'editor' && herramienta === 'fisica' && seleccionFisica.has(b.id) ? ' fisica-seleccionada' : '') +
       (elegida || dePincel ? ' elegida' : '') +
       (piezasActivas.has(pieza) && modo === 'editor' && !conButacas() ? ' de-pieza-activa' : '');
-    const etiqueta = etiquetaDe(b) + (bloqueando
+    const etiqueta = etiquetaDe(b) + (seleccionando && (capaBoletos || probandoBoletos) && seleccionable
+      ? etiquetaBoleto(boleto) : '') + (bloqueando
       ? (b.estado === 'ocupada' ? ', ocupada' : ', bloquear')
       : pintando ? ', zona ' + zonas[b.zona].nombre + (b.estado === 'ocupada' ? ', ocupada' : '')
       : (b.accesoGeneral ? '' : b.motivoEvento ? ', ' + b.motivoEvento : seleccionable ? '' : ', ' + b.estado));

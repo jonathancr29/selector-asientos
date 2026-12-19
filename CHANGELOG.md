@@ -4,9 +4,21 @@ Cambios notables del proyecto, del más reciente al más antiguo. El formato sig
 [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/). El proyecto aún no usa números de
 versión: cada entrada se identifica por fecha y pull request.
 
-## Sin publicar — Selección de lugares y gestión de zonas físicas
+## Sin publicar — Asignación de tipos de boleto por evento
 
-Rama `claude/editor-zonas-fisicas`.
+Rama `claude/asignar-tipos-boleto`.
+
+- El inspector de **Zonas y lugares** permite asignar, reemplazar y quitar boletos por
+  lugar. Muestra el impacto, el subtotal en MXN y los lugares libres pendientes del nivel.
+- Las capas de zonas y boletos comparten la selección. El borrador del evento tiene archivo
+  e historial propios. La vista previa permite simular una compra sin alterar la selección real.
+- Se incluye el ejemplo Noche de jazz. La carga de borradores valida recinto, revisión,
+  categorías y lugares. El mapa físico y el contrato de reservas conservan su formato.
+
+## 2026-12-19 — PR #71: Selección de lugares y gestión de zonas físicas
+
+[PR #71](https://github.com/jonathancr29/selector-asientos/pull/71), fusionado en `main` con el
+commit `f649a7d`.
 
 - Nueva cabecera de edición y espacio **Zonas y lugares** con catálogo, plano por colores,
   inspector de selección y resumen de cambios antes de asignar.

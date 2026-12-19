@@ -298,14 +298,18 @@ function fotoDelPlano() {
 
 function actualizarEstadoEdicion() {
   const historial = historiales[tipoActual];
-  document.getElementById('borrador-editor').textContent = historial?.tieneCambios() ? 'Sin guardar' : 'Borrador';
-  document.getElementById('deshacer').disabled = !historial || !historial.puedeDeshacer();
-  document.getElementById('rehacer').disabled = !historial || !historial.puedeRehacer();
+  const activo = editandoBoletos ? borradorBoletos.historial : historial;
+  document.getElementById('borrador-editor').textContent = probandoBoletos ? 'Vista previa'
+    : activo?.tieneCambios() ? (editandoBoletos ? 'Sin descargar' : 'Sin guardar') : 'Borrador';
+  document.getElementById('deshacer').disabled = !activo?.puedeDeshacer();
+  document.getElementById('rehacer').disabled = !activo?.puedeRehacer();
   document.getElementById('estado-guardado').textContent = historial && historial.tieneCambios()
     ? 'Cambios sin guardar en este plano.' : 'Sin cambios pendientes.';
 }
 
 function restaurarEdicion(accion) {
+  if (probandoBoletos) return;
+  if (editandoBoletos) return restaurarBoletos(accion);
   const actual = planoEditable();
   const historial = historiales[tipoActual];
   const estado = historial && historial[accion]();
@@ -1196,7 +1200,7 @@ document.getElementById('deshacer').addEventListener('click', () => restaurarEdi
 document.getElementById('rehacer').addEventListener('click', () => restaurarEdicion('rehacer'));
 document.addEventListener('keydown', (e) => {
   if (modo !== 'editor' || !(e.ctrlKey || e.metaKey) || e.altKey ||
-      e.target.closest('input, textarea, select, [contenteditable]')) return;
+      e.target.closest('input:not([name="tipo-boleto"]), textarea, select, [contenteditable]')) return;
   const tecla = e.key.toLowerCase();
   const accion = tecla === 'z' ? (e.shiftKey ? 'rehacer' : 'deshacer')
     : tecla === 'y' && !e.shiftKey ? 'rehacer' : null;

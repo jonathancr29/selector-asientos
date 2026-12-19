@@ -1330,6 +1330,126 @@ test('interfaz: guardado, recarga, importacion, grupo, teclado y accesibilidad',
       assert.equal(await protocolo.evaluar('document.querySelector("#zoom-editor").getBoundingClientRect().top >= svg.getBoundingClientRect().bottom'), true);
     });
 
+    await t.test('boletos: lote, reemplazo, quitar, capas e historial independiente', async () => {
+      await abrirEditor();
+      const plano = await protocolo.evaluar('fotoDelPlano().firma');
+      await protocolo.evaluar(`
+        document.querySelector('#zonas-origen [data-zona=luneta]').click();
+        controlZona('editar-boletos').click();
+      `);
+      assert.equal(await protocolo.evaluar('lugaresEditor.size'), 36);
+      assert.match(await protocolo.evaluar('controlZona("subtotal-boleto").textContent'), /33 × .*1,200.*39,600/);
+      assert.match(await protocolo.evaluar('controlZona("impacto-boleto").textContent'), /3 sin cambiar/);
+      await protocolo.evaluar('controlZona("asignar-boleto").click()');
+      const estado = () => protocolo.evaluar(`[borradorBoletos.asignaciones.size, borradorBoletos.asignaciones.get("luneta-A1"),
+        borradorBoletos.asignaciones.has("luneta-B5"), controlZona("asignar-boleto").disabled]`);
+      assert.deepEqual(await estado(), [33, 'vip', false, true]);
+      await protocolo.evaluar(`
+        controlZona("capa-zonas").click();
+        document.querySelector('#tipos-boleto [value=preferente]').click();
+      `);
+      assert.equal(await protocolo.evaluar('porId.get("luneta-A1").nodo.style.getPropertyValue("--zona")'), '#436ee8');
+      assert.match(await protocolo.evaluar('controlZona("impacto-boleto").textContent'), /33 reemplazos/);
+      await protocolo.evaluar('controlZona("asignar-boleto").click()');
+      assert.deepEqual(await estado(), [33, 'preferente', false, true]);
+      assert.match(await protocolo.evaluar('porId.get("luneta-A1").nodo.getAttribute("aria-label")'), /Preferente.*850/);
+      await protocolo.tecla('z', 'KeyZ', 90, 2);
+      assert.deepEqual(await estado(), [33, 'vip', false, false]);
+      await protocolo.evaluar('controlZona("rehacer").click(); controlZona("quitar-boleto").click()');
+      assert.deepEqual(await estado(), [0, null, false, false]);
+      await protocolo.evaluar('controlZona("deshacer").click(); controlZona("sin-boleto").click()');
+      assert.deepEqual(await protocolo.evaluar('[lugaresEditor.size, [...lugaresEditor].every(id => porId.get(id).estado === "libre" && !borradorBoletos.asignaciones.has(id))]'), [41, true]);
+      assert.equal(await protocolo.evaluar('fotoDelPlano().firma'), plano);
+      assert.equal(await protocolo.evaluar('historiales[tipoActual].puedeDeshacer()'), false);
+      await protocolo.evaluar('borradorBoletos.historial.marcarGuardado()');
+    });
+
+    await t.test('boletos: simulacion por lugar conserva seleccion, compra y mapa en escritorio y movil', async () => {
+      await abrirEditor();
+      await gestoLugar('luneta-A2');
+      await protocolo.evaluar('controlZona("editar-boletos").click(); controlZona("asignar-boleto").click(); controlZona("vista-editor").click()');
+      assert.equal(await protocolo.evaluar('porId.get("luneta-A3").nodo.getAttribute("aria-disabled")'), 'true');
+      await gestoLugar('luneta-A3');
+      await gestoLugar('luneta-A2');
+      assert.deepEqual(await protocolo.evaluar('[...cestaPrueba]'), ['luneta-A2']);
+      assert.match(await protocolo.evaluar('controlZona("cuenta-prueba").textContent'), /VIP.*1 lugar.*1,200/);
+      await protocolo.evaluar('porId.get("luneta-A2").nodo.focus()');
+      await protocolo.tecla('Enter', 'Enter', 13);
+      assert.equal(await protocolo.evaluar('cestaPrueba.size'), 0);
+      await protocolo.tecla('Escape', 'Escape', 27);
+      assert.deepEqual(await protocolo.evaluar('[probandoBoletos, [...lugaresEditor], [...elegidas], eventoConectado]'), [false, ['luneta-A2'], ['luneta-A1'], null]);
+      await protocolo.enviar('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 1, mobile: true });
+      assert.equal(await protocolo.evaluar('document.documentElement.scrollWidth <= window.innerWidth'), true);
+      await protocolo.evaluar('borradorBoletos.historial.marcarGuardado()');
+    });
+
+    await t.test('boletos: identidad al cambiar zona y nivel, guardar el mapa y abrir el archivo de evento', async () => {
+      await abrirEditor();
+      await gestoLugar('luneta-A1');
+      await protocolo.evaluar(`
+        controlZona('editar-boletos').click();
+        controlZona('asignar-boleto').click();
+        controlZona('editar-zonas').click();
+        document.querySelector('#zonas-destino [value=general]').click();
+        controlZona('asignar-lugares').click();
+      `);
+      const lugar = () => protocolo.evaluar('[porId.get("luneta-A1").zona, borradorBoletos.asignaciones.get("luneta-A1")]');
+      assert.deepEqual(await lugar(), ['general', 'vip']);
+      await protocolo.evaluar(`
+        controlZona('modo-diseno').click();
+        controlZona('nombre-nivel').value = 'Palcos';
+        controlZona('agregar-nivel').click();
+        controlZona('modo-zonas').click();
+        controlZona('editar-boletos').click();
+      `);
+      assert.deepEqual(await protocolo.evaluar('[salaActual.nivel, lugaresEditor.size, documentoBoletos(borradorBoletos, butacas).asignaciones.length]'), ['n2', 0, 1]);
+      await protocolo.evaluar(`
+        controlZona('pestana-n1').click();
+        controlZona('editar-zonas').click();
+        controlZona('guardar-editor').click();
+        controlZona('nombre-guardar').value = 'Prueba boletos';
+        controlZona('form-guardar-editor').requestSubmit();
+      `);
+      assert.deepEqual(await lugar(), ['general', 'vip']);
+      assert.doesNotMatch(await protocolo.evaluar('localStorage.getItem(CLAVE_ALMACEN)'), /demo_jazz|borrador-boletos/);
+      const documento = await protocolo.evaluar(`(() => {
+        controlZona('editar-boletos').click();
+        const original = descargarDocumento;
+        let dato;
+        try {
+          descargarDocumento = d => { dato = d; };
+          controlZona('guardar-editor').click();
+        } finally { descargarDocumento = original; }
+        return dato;
+      })()`);
+      assert.deepEqual(documento.asignaciones, [{ tipo: 'lugar', id: 'luneta-A1', categoriaId: 'vip' }]);
+      const carga = protocolo.evento('Page.loadEventFired');
+      await protocolo.enviar('Page.reload', { ignoreCache: true });
+      await carga;
+      await protocolo.evaluar(`
+        controlZona('tipo-sala').value = 'mapa:Prueba boletos';
+        controlZona('tipo-sala').dispatchEvent(new Event('change'));
+        controlZona('modo-editor').click(); controlZona('modo-zonas').click(); controlZona('editar-boletos').click();
+      `);
+      assert.deepEqual(await lugar(), ['general', null]);
+      const abrirArchivo = d => protocolo.evaluar(`(async () => {
+        const datos = new DataTransfer();
+        datos.items.add(new File([${JSON.stringify(JSON.stringify(d))}], 'evento.json'));
+        archivoBoletos.files = datos.files;
+        await archivoBoletos.onchange();
+      })()`);
+      documento.evento.id = 'otro_evento';
+      documento.categorias[0].nombre = '<b>Platea</b>';
+      await abrirArchivo(documento);
+      assert.deepEqual(await lugar(), ['general', 'vip']);
+      assert.equal(await protocolo.evaluar('document.querySelector("#tipos-boleto b")'), null);
+      documento.evento.revision.numero++;
+      documento.asignaciones = [];
+      await abrirArchivo(documento);
+      assert.match(await protocolo.evaluar('controlZona("estado").textContent'), /otro recinto o revisión/);
+      assert.deepEqual(await lugar(), ['general', 'vip']);
+    });
+
     assert.deepEqual(protocolo.excepciones, [], 'errores JavaScript en el navegador');
   } finally {
     protocolo?.socket.close();

@@ -236,6 +236,32 @@ En **Diseño del recinto** sigue disponible el pincel de asignación directa. El
 zona de una banda define la herencia de los lugares nuevos. Para cambiar los existentes,
 pulsa **Seleccionar lugares** en la banda y revisa el destino en **Zonas y lugares**.
 
+### Asignar tipos de boleto
+
+1. Guarda el mapa con un nombre para poder reabrir la misma revisión. En **Zonas y lugares**,
+   selecciona una zona, fila o conjunto de lugares y pulsa **Boleto** en el inspector.
+2. Prueba **Noche de jazz** con VIP, Preferente y General o usa **Abrir boletos** para cargar
+   el [borrador de tu evento](docs/INTEGRACION_EVENTOS_SINTAQUILLA.md#borrador-de-boletos).
+   Los tipos y sus precios vienen del archivo. La categoría General del ejemplo se asigna por
+   lugar y es independiente de la venta de acceso general por cantidad.
+3. Elige el tipo y revisa cambios, reemplazos y subtotal en MXN. El subtotal cubre todos los
+   lugares libres seleccionados, incluidos los que ya tienen ese tipo. **Asignar boleto**
+   cambia solo los necesarios. Los bloqueados y ocupados quedan fuera. **Quitar boleto**
+   retira la asignación de los libres seleccionados. El botón **sin boleto** selecciona los
+   pendientes del nivel visible.
+4. Alterna **Zonas** y **Boletos** sobre el plano para comparar los colores sin perder la
+   selección. Cambiar la zona física conserva el boleto por ID. Deshacer y rehacer actúan
+   en el historial del panel activo, con un paso por lote.
+5. Desde **Boleto**, abre **Vista previa** para probar los lugares con boleto y ver el total.
+   **Volver al editor** descarta la cesta de prueba. La simulación es individual y local.
+   No consulta disponibilidad ni envía reservas.
+
+**Descargar boletos** guarda el borrador de todos los niveles en un JSON aparte. Para seguir
+después de recargar, abre el mapa guardado y vuelve a cargar ese JSON. Descárgalo antes de
+cerrar la pestaña o congelar la revisión. **Guardar** desde **Zona física** solo guarda el
+mapa. El editor de boletos está disponible en borradores físicos. Una revisión congelada y
+un evento conectado mantienen sus protecciones de edición.
+
 ### Bandas y zonas físicas independientes
 
 **Distribución del plano** administra bandas; **Zonas físicas** lista todas las zonas, incluso
@@ -248,8 +274,8 @@ Las usadas no se eliminan, y se conservan la zona de mesas y al menos una zona p
 
 El mapa físico no configura precios ni venta completa. Sin un evento conectado, el resumen
 muestra **Precio no disponible**. Cero no se inventa: los importes llegarán desde Sin Taquilla.
-Los ayudantes históricos de mesas completas se conservan para compatibilidad, sin controles
-comerciales en el editor. El conector recibe la política desde el evento;
+Los ayudantes históricos de mesas completas se conservan para compatibilidad.
+El conector recibe la política desde el evento y
 su [guía de integración](docs/INTEGRACION_EVENTOS_SINTAQUILLA.md) define el intercambio.
 
 ### La zona se hereda de la banda

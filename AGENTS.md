@@ -40,7 +40,7 @@ autónomas es un ejemplo escrito en el archivo, no disponibilidad comercial.
 | `src/operaciones-plano.js` | Bandas, zonas, duplicación, selección y compatibilidad de mesas. |
 | `src/historial.js` | Deshacer y rehacer, con límites de estados y texto retenido. |
 | `src/eventos.js`, `src/exploracion.js` | Motor comercial puro y proyecciones y contornos del visor. |
-| `src/dibujo.js`, `src/interfaz.js`, `src/editor.js`, `src/zonas-editor.js`, `src/persistencia.js` | Fuentes con DOM, después de las seis partes puras. |
+| `src/dibujo.js`, `src/interfaz.js`, `src/editor.js`, `src/zonas-editor.js`, `src/boletos-editor.js`, `src/persistencia.js` | Fuentes con DOM, después de las seis partes puras. |
 | `construir.mjs` | Genera `index.html` y comprueba que esté sincronizado con `--check`. |
 | `src/conector.js`, `integracion/` | API de eventos y entrega generada con HTML/CSS/JS externos para CSP; no editar los archivos generados. |
 | `docs/INTEGRACION_EVENTOS_SINTAQUILLA.md` | Snapshot comercial, API pública, transporte y trabajo pendiente de servidor. |
@@ -113,7 +113,7 @@ publicar».
 
 ## Cómo editar las fuentes y el archivo generado
 
-Edita `src/`, no `index.html`: el generador sobrescribe este último. Las doce fuentes JavaScript
+Edita `src/`, no `index.html`: el generador sobrescribe este último. Las trece fuentes JavaScript
 se concatenan en un único `<script>` clásico, sin `import` ni `export`, para conservar el ámbito y
 el orden de inicialización. `src/exploracion.js` termina en la marca «Fin de la parte sin DOM», que usa
 `pruebas.mjs`. Ejecuta `node construir.mjs` después de cada cambio y confirma con `--check`.
@@ -141,7 +141,7 @@ t = t.replace(de, () => a);   // funcion, nunca cadena
 
 El `<script>` generado une `src/modelo.js`, `src/mapas.js`, `src/operaciones-plano.js`,
 `src/historial.js`, `src/eventos.js` y `src/exploracion.js` antes del DOM. Después une
-`src/dibujo.js`, `src/interfaz.js`, `src/editor.js`, `src/zonas-editor.js`, `src/persistencia.js` y `src/conector.js`,
+`src/dibujo.js`, `src/interfaz.js`, `src/editor.js`, `src/zonas-editor.js`, `src/boletos-editor.js`, `src/persistencia.js` y `src/conector.js`,
 en ese orden. Las funciones puras comparten ámbito clásico; los archivos separan responsabilidades,
 sin importaciones en la aplicación. El generador y las mediciones se ejecutan en Node.
 Dentro de cada fuente, las secciones están separadas por
@@ -221,6 +221,13 @@ comentarios `// ----`.
     `firmaDeEvento` y `motivoCambioDeEvento` en `src/eventos.js`; API y transporte en `src/conector.js`.
 
 ## Reglas que no se deben romper
+
+- **Borrador de boletos por evento.** El inspector comparte `lugaresEditor` con zonas.
+  `preverBoletos` y `asignarBoletos` operan por ID sobre los lugares libres del nivel visible.
+  Cambiar de zona conserva los boletos. El archivo de trabajo y el historial del evento se
+  mantienen fuera del plano y de `localStorage`. La simulación usa `cestaPrueba` y nunca
+  modifica `elegidas`, conecta el evento ni solicita reservas. No aceptar estos borradores
+  parciales como snapshots de venta ni tomar sus importes como autorización de cobro.
 
 - **Zonas y lugares.** `lugaresEditor` guarda solo IDs del nivel visible, separado de
   `elegidas`, de las piezas y de la selección para entidades físicas. Cambiar nivel, recinto,
@@ -351,15 +358,15 @@ comentarios `// ----`.
 - **Bandas y zonas físicas son independientes:** el panel de distribución modifica bandas,
   y el de zonas lista todo el catálogo. Renombrar banda no renombra zona. Agregar o eliminar banda
   no crea ni elimina zonas; agregar zona no crea espacio. La herencia se materializa al crear;
-  mover conserva pertenencias y reasignar es explícito. No reintroducir precios en el editor.
+  mover conserva pertenencias y reasignar es explícito. No reintroducir precios en las zonas ni en el plano.
 - **Venta agrupada:** los ayudantes históricos de mesas se conservan para mapas autónomos.
   Aunque no tengan controles en el editor, `marcarMesaCompleta`, `marcarTodasLasMesas`,
   `marcarMesasDeBanda` y `marcarVentaDeMesas` conservan sus pruebas y comparten `marcarVenta`.
   Los atajos que solo preparan casos de prueba viven en `pruebas.mjs`, fuera de la entrega.
   Un evento usa `alternarLugarEvento` y `conciliarSeleccionEvento`: mesas y palcos requieren
   todos sus lugares físicamente utilizables, sin recortar por exclusiones ni disponibilidad.
-  Una selección parcial se suelta, nunca se completa automáticamente. No hay controles comerciales
-  en el editor; el evento fija tarifas y modalidad. El servidor aún debe reservar atómicamente.
+  Una selección parcial se suelta, nunca se completa automáticamente. El evento fija tarifas
+  y modalidad. El servidor aún debe reservar atómicamente.
 - **Conector de evento:** `eventoConectado` y sus datos no se guardan en el mapa ni localStorage.
   La revisión publicada y los IDs de evento permanecen fijos. Estado ausente significa desconocido.
   Al validar una respuesta se conservan los objetos generados y sus referencias al SVG, incluso
