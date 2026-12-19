@@ -15,6 +15,7 @@ const partes = [
   ['{{DIBUJO}}', 'src/dibujo.js'],
   ['{{INTERFAZ}}', 'src/interfaz.js'],
   ['{{EDITOR}}', 'src/editor.js'],
+  ['{{ZONAS_EDITOR}}', 'src/zonas-editor.js'],
   ['{{PERSISTENCIA}}', 'src/persistencia.js'],
   ['{{CONECTOR}}', 'src/conector.js'],
 ];

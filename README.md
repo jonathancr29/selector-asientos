@@ -210,13 +210,40 @@ que desaparecen se avisan igual que al acortar una mesa.
 
 Las bandas sin nombre propio toman el de su zona, numerado si se repite: *General*, *General 2*.
 
+### Seleccionar lugares y asignar zonas
+
+En **Editar plano**, abre **Zonas y lugares**. A la izquierda verás las zonas físicas del
+recinto y sus conteos en el nivel visible. Elige una zona para seleccionar sus lugares o usa
+los botones de fila bajo el nombre de cada zona. El centro muestra la selección en el plano.
+En el panel derecho elige el destino, revisa el impacto y pulsa **Asignar zona**.
+
+- Un clic o **Enter** agrega o quita un lugar. **Mayús + clic** abarca un tramo de la misma fila.
+  Toca el tablero para seleccionar la mesa entera. Desde un lugar puedes completar el grupo.
+- Arrastra para reemplazar la selección por un rectángulo. **Ctrl** o **Cmd** suma y **Alt**
+  resta, también al elegir filas o zonas. **Mayús + flechas** delimita un área y **Enter**
+  la selecciona. **Espacio + arrastre**, el botón central o dos dedos desplazan el plano.
+- **Todo el nivel** o **Ctrl/Cmd + A** con foco en el plano selecciona el piso visible.
+  **Esc** cancela el área en curso o limpia la selección. Cambiar de nivel, recinto o
+  herramienta también la limpia. La selección de compra se conserva por separado.
+- **Crear zona** añade una zona vacía. **Crear con selección** crea y asigna en un solo
+  paso de deshacer. El lápiz permite cambiar nombre y color o eliminar una zona sin usos.
+- Los lugares ocupados se omiten. Los bloqueados conservan el bloqueo. Si la operación
+  dividiría una mesa, desvincularía un sector, fila física o palco, o repetiría una etiqueta
+  oficial, el panel explica el conflicto y el plano queda intacto. La numeración automática
+  se recalcula por zona. Se conservan los identificadores físicos de los lugares.
+
+En **Diseño del recinto** sigue disponible el pincel de asignación directa. El selector de
+zona de una banda define la herencia de los lugares nuevos. Para cambiar los existentes,
+pulsa **Seleccionar lugares** en la banda y revisa el destino en **Zonas y lugares**.
+
 ### Bandas y zonas físicas independientes
 
 **Distribución del plano** administra bandas; **Zonas físicas** lista todas las zonas, incluso
 las usadas por bandas. Agregar zona no crea espacio. Agregar banda no crea zona: filas toman
 General o la primera zona de filas y mesas usan la zona de mesas. Eliminar banda conserva zonas.
 El nombre de banda es un subtítulo independiente; su nombre automático puede usar el de la zona.
-Las zonas tienen ID, nombre y color derivado de la paleta; el límite sigue siendo **40 zonas**.
+Cada zona tiene ID y nombre. El color elegido se guarda en el mapa en formato hexadecimal
+de seis dígitos. Si falta, el editor usa la paleta por defecto. El límite es de **40 zonas**.
 Las usadas no se eliminan, y se conservan la zona de mesas y al menos una zona para filas.
 
 El mapa físico no configura precios ni venta completa. Sin un evento conectado, el resumen
@@ -368,6 +395,12 @@ quita (el escenario nunca). Como siempre, si algo deja de caber, el cambio no se
 
 ## Disposición de la página
 
+La cabecera del editor reúne **Diseño del recinto**, **Zonas y lugares**, el historial,
+**Vista previa** y **Guardar**. El editor sigue el tema claro u oscuro del dispositivo.
+En **Zonas y lugares** los laterales muestran el catálogo y el inspector de selección.
+En pantallas estrechas las zonas y filas se desplazan horizontalmente sobre el plano,
+y las opciones de destino aparecen debajo. El siguiente esquema corresponde a **Diseño del recinto**.
+
 ```
 ┌──────────────────┬─────────────────────────┬──────────────┐
 │ Sala (sticky)    │ Selector de asientos  ⓘ │ Piezas       │
@@ -379,12 +412,11 @@ quita (el escenario nunca). Como siempre, si algo deja de caber, el cambio no se
 │ Distribución   ⓘ │                         │ Editar       │
 │ Zonas físicas    │                         │              │
 │ Leyenda          ├─────────────────────────┤ Sala         │
-│                  │ Estado  Seleccionadas… ▲│              │
+│                  │ Estado y avisos         │              │
 └──────────────────┴─────────────────────────┴──────────────┘
 ```
 
-- **Lateral izquierdo (la sala), de arriba abajo:** *Vista* (Previsualizar, Editar plano y zoom, todo
-  con iconos); el **tipo de sala**, que se ve en los dos modos; y, solo en el editor, *Mapa*,
+- **Lateral izquierdo de diseño.** Incluye el zoom, el **tipo de sala**, *Mapa*,
   *Columnas*, *Distribución del plano* y *Zonas físicas*. La *Leyenda* va al final. Los grupos *Columnas* y *Distribución del plano*
   llevan un botón de **información (ⓘ)** junto al título que abre y cierra su explicación.
 - **Lateral derecho (las piezas), solo en el editor:** *Agregar*, *Editar* (acciones, zona, nombre y
@@ -403,7 +435,7 @@ quita (el escenario nunca). Como siempre, si algo deja de caber, el cambio no se
   y la herramienta) y **Notas**. Se pasa de hoja con **‹ ›**, con los puntos o con las flechas del
   teclado. Se cierran con el mismo botón, la ✕, **Esc** o un clic en el plano. Solo se abren al
   pulsar ⓘ.
-- **Pie: una barra fija.** A la izquierda, los mensajes («Mesa 3 movida…») y avisos; a la derecha, el
+- **Pie de la vista previa.** A la izquierda se muestran mensajes y avisos. A la derecha aparece el
   resumen («Seleccionadas: 2 · Precio no disponible») y un botón **▲** que despliega **hacia arriba, sobre el
   plano,** el detalle de las butacas elegidas por zona y por mesa.
 - Los paneles de información y de detalle no mueven ni cambian el tamaño del plano.
@@ -751,7 +783,7 @@ El diseño se guarda **sin base de datos**, como JSON, de dos formas:
   a otro equipo o para versionarlo en git.
 
 Un mapa guarda el **diseño**, no la venta: nombre, columnas (bloques y pasillos), bandas, mesas con su forma y posición,
-butacas bloqueadas, **zonas físicas con sus nombres** y los contadores de ids. No guarda la ocupación ni la selección.
+butacas bloqueadas, **zonas físicas con sus nombres y colores elegidos** y los contadores de ids. No guarda la ocupación ni la selección.
 
 **Límites:** una sala tiene como máximo **20.000 butacas** (contando las de mesas, bloques y butacas
 sueltas). Más harían lento el dibujo del plano. El editor no aplica un cambio que pase de ahí (agregar

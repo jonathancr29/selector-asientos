@@ -1189,6 +1189,147 @@ test('interfaz: guardado, recarga, importacion, grupo, teclado y accesibilidad',
       assert.equal(await protocolo.evaluar('document.getElementById("rehacer").disabled'),true);
     });
 
+    const abrirEditor = async () => {
+      await protocolo.evaluar('for (const h of Object.values(historiales)) h.marcarGuardado()');
+      await protocolo.enviar('Emulation.setDeviceMetricsOverride', { width: 1280, height: 800, deviceScaleFactor: 1, mobile: false });
+      const carga = protocolo.evento('Page.loadEventFired');
+      await protocolo.enviar('Page.navigate', { url });
+      await carga;
+      await protocolo.evaluar(`document.querySelector('.butaca[data-id="luneta-A1"]').focus()`);
+      await protocolo.tecla('Enter', 'Enter', 13);
+      await protocolo.evaluar(`document.querySelector('#modo-editor').click(); document.querySelector('#modo-zonas').click()`);
+    };
+    const gestoLugar = async (desde, hasta = desde, modifiers = 0) => {
+      const centro = (id) => protocolo.evaluar(`(() => {
+        const r = document.querySelector('.butaca[data-id="${id}"] .toque').getBoundingClientRect();
+        return { x: r.x + r.width / 2, y: r.y + r.height / 2 };
+      })()`);
+      const punto = { button: 'left', clickCount: 1, modifiers };
+      await protocolo.enviar('Input.dispatchMouseEvent', { type: 'mousePressed', ...punto, ...await centro(desde) });
+      if (desde !== hasta) await protocolo.enviar('Input.dispatchMouseEvent', { type: 'mouseMoved', ...punto, ...await centro(hasta) });
+      await protocolo.enviar('Input.dispatchMouseEvent', { type: 'mouseReleased', ...punto, ...await centro(hasta) });
+    };
+
+    await t.test('zonas: clic, rango, areas, teclado y grupos no cambian mapa ni compra', async () => {
+      await abrirEditor();
+      const ids = () => protocolo.evaluar('[...lugaresEditor]');
+      const original = await protocolo.evaluar('fotoDelPlano().firma');
+      assert.deepEqual(await ids(), []);
+      await gestoLugar('luneta-A1');
+      await gestoLugar('luneta-A3', 'luneta-A3', 8);
+      assert.deepEqual(await ids(), ['luneta-A1', 'luneta-A2', 'luneta-A3']);
+      await gestoLugar('luneta-A2', 'luneta-A2', 2);
+      assert.deepEqual(await ids(), ['luneta-A1', 'luneta-A3']);
+      await gestoLugar('luneta-B1', 'luneta-C2');
+      assert.deepEqual(await ids(), ['luneta-B1', 'luneta-B2', 'luneta-C1', 'luneta-C2']);
+      await gestoLugar('luneta-A1', 'luneta-A2', 2);
+      await gestoLugar('luneta-A2', 'luneta-C2', 1);
+      assert.deepEqual(await ids(), ['luneta-B1', 'luneta-C1', 'luneta-A1']);
+      await protocolo.evaluar('porId.get("luneta-A1").nodo.focus()');
+      await protocolo.tecla('Escape', 'Escape', 27);
+      await protocolo.tecla('ArrowRight', 'ArrowRight', 39, 8);
+      await protocolo.tecla('Enter', 'Enter', 13);
+      assert.deepEqual(await ids(), ['luneta-A1', 'luneta-A2']);
+      assert.equal(await protocolo.evaluar('document.activeElement.getAttribute("aria-checked")'), 'true');
+      await protocolo.tecla('a', 'KeyA', 65, 2);
+      assert.equal((await ids()).length, 84);
+      await protocolo.tecla('Escape', 'Escape', 27);
+      await gestoLugar('M1-N1');
+      await protocolo.evaluar('document.querySelector("#zonas-destino [value=general]").click()');
+      assert.match(await protocolo.evaluar('document.querySelector("#impacto-zona").textContent'), /dividida/);
+      assert.equal(await protocolo.evaluar('document.querySelector("#asignar-lugares").disabled'), true);
+      await protocolo.evaluar('document.querySelector("#grupo-lugares").click()');
+      assert.equal((await ids()).length, 4);
+      assert.equal(await protocolo.evaluar('document.querySelector("#asignar-lugares").disabled'), false);
+      const centroMesa = await protocolo.evaluar(`(() => {
+        const r = document.querySelector('.mueble[data-pieza=M3]').getBoundingClientRect();
+        return { x: r.x + r.width / 2, y: r.y + r.height / 2 };
+      })()`);
+      for (const type of ['mousePressed', 'mouseReleased']) {
+        await protocolo.enviar('Input.dispatchMouseEvent', { type, ...centroMesa, button: 'left', clickCount: 1 });
+      }
+      assert.deepEqual(await ids(), await protocolo.evaluar('butacas.filter(b => b.grupo?.id === "M3").map(b => b.id)'));
+      assert.equal(await protocolo.evaluar('fotoDelPlano().firma'), original);
+      assert.equal(await protocolo.evaluar('historiales[tipoActual].puedeDeshacer()'), false);
+      await protocolo.evaluar('document.querySelector("#vista-editor").click()');
+      assert.deepEqual(await ids(), []);
+      assert.deepEqual(await protocolo.evaluar('[...elegidas]'), ['luneta-A1']);
+      assert.equal(await protocolo.evaluar('document.querySelectorAll(".butaca.elegida").length'), 1);
+    });
+
+    await t.test('zonas: origen, destino, ocupadas, crear y asignar, historial y recarga', async () => {
+      await abrirEditor();
+      await protocolo.evaluar(`
+        document.querySelector('#zonas-origen [data-zona=luneta]').click();
+        document.querySelector('#zonas-destino [value=general]').click();
+      `);
+      assert.equal(await protocolo.evaluar('document.querySelector("#cuenta-lugares").textContent'), '36 lugares');
+      assert.match(await protocolo.evaluar('document.querySelector("#impacto-zona").textContent'), /33 lugares.*3 sin mover/);
+      await protocolo.evaluar('document.querySelector("#asignar-lugares").click()');
+      assert.deepEqual(await protocolo.evaluar('[porId.get("luneta-A1").zona, porId.get("luneta-B5").zona]'), ['general', 'luneta']);
+      await protocolo.evaluar(`
+        document.querySelector('#deshacer').click();
+        document.querySelector('#filas-editor button').click();
+        document.querySelector('#crear-desde-seleccion').click();
+        document.querySelector('#nombre-zona-editor').value = 'Balcón';
+        document.querySelectorAll('#paleta-editor input')[4].click();
+        document.querySelector('#aceptar-zona-editor').click();
+      `);
+      const estado = () => protocolo.evaluar('[zonas.zona1?.nombre, zonas.zona1?.color, butacas.filter(b => b.zona === "zona1").length, porId.get("luneta-A1").zona]');
+      const esperado = ['Balcón', '#d64c81', 12, 'zona1'];
+      assert.deepEqual(await estado(), esperado);
+      await protocolo.evaluar('document.querySelector("#deshacer").click()');
+      assert.deepEqual(await estado(), [null, null, 0, 'luneta']);
+      await protocolo.evaluar('document.querySelector("#rehacer").click()');
+      assert.deepEqual(await estado(), esperado);
+      await protocolo.evaluar(`
+        document.querySelector('#zonas-origen [data-zona=zona1] + button').click();
+        document.querySelector('#nombre-zona-editor').value = 'Central';
+        document.querySelector('#aceptar-zona-editor').click();
+        document.querySelector('#guardar-editor').click();
+        document.querySelector('#nombre-guardar').value = 'Editor de zonas';
+        document.querySelector('#form-guardar-editor').requestSubmit();
+      `);
+      const carga = protocolo.evento('Page.loadEventFired');
+      await protocolo.enviar('Page.reload', { ignoreCache: true });
+      await carga;
+      await protocolo.evaluar(`
+        document.querySelector('#tipo-sala').value = 'mapa:Editor de zonas';
+        document.querySelector('#tipo-sala').dispatchEvent(new Event('change'));
+        document.querySelector('#modo-editor').click();
+        document.querySelector('#modo-zonas').click();
+      `);
+      assert.deepEqual(await estado(), ['Central', '#d64c81', 12, 'zona1']);
+      assert.equal(await protocolo.evaluar('lugaresEditor.size'), 0);
+      assert.equal(await protocolo.evaluar('porId.get("luneta-A1").nodo.style.getPropertyValue("--zona")'), '#d64c81');
+    });
+
+    await t.test('zonas: alta sin lugares, bajas, bandas, cambio de piso y vista movil', async () => {
+      await abrirEditor();
+      await protocolo.evaluar(`
+        document.querySelector('#crear-zona-editor').click();
+        document.querySelector('#nombre-zona-editor').value = 'Vacía';
+        document.querySelector('#aceptar-zona-editor').click();
+        document.querySelector('#zonas-origen [data-zona=zona1] + button').click();
+        document.querySelector('#borrar-zona-editor').click();
+      `);
+      assert.equal(await protocolo.evaluar('Object.keys(zonas).length'), 3);
+      await protocolo.evaluar(`
+        document.querySelector('#modo-diseno').click();
+        document.querySelector('#nombre-nivel').value = 'Galería';
+        document.querySelector('#agregar-nivel').click();
+        document.querySelector('#pestana-n1').click();
+        document.querySelector('button[data-op=lugares][data-banda=luneta]').click();
+      `);
+      assert.equal(await protocolo.evaluar('lugaresEditor.size'), 36);
+      await protocolo.evaluar('document.querySelector("#pestana-n2").click()');
+      assert.deepEqual(await protocolo.evaluar('[salaActual.nivel, lugaresEditor.size, ...elegidas]'), ['n2', 0, 'luneta-A1']);
+      await protocolo.enviar('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 1, mobile: true });
+      await protocolo.evaluar('document.querySelector("#pestana-n1").click()');
+      assert.equal(await protocolo.evaluar('document.documentElement.scrollWidth <= window.innerWidth'), true);
+      assert.equal(await protocolo.evaluar('document.querySelector("#zoom-editor").getBoundingClientRect().top >= svg.getBoundingClientRect().bottom'), true);
+    });
+
     assert.deepEqual(protocolo.excepciones, [], 'errores JavaScript en el navegador');
   } finally {
     protocolo?.socket.close();

@@ -76,10 +76,42 @@
   </defs>
 </svg>
 <div class="app" id="app">
+  <header class="cabecera-editor interfaz-zonas">
+    <div class="marca-editor"><svg aria-hidden="true" viewBox="0 0 32 32"><rect width="32" height="32" rx="9"/>
+      <g transform="rotate(-28 16 16)"><path fill="white" d="M6 10h20v4a2 2 0 0 0 0 4v4H6v-4a2 2 0 0 0 0-4z"/>
+      <path stroke="currentColor" stroke-dasharray="2 2" d="M19 11v11"/></g></svg>SinTaquilla</div>
+    <span id="recinto-editor"></span><small id="borrador-editor">Borrador</small>
+    <nav aria-label="Sección del editor">
+      <button id="modo-diseno" aria-pressed="true">Diseño del recinto</button>
+      <button id="modo-zonas" aria-pressed="false">Zonas y lugares</button>
+    </nav>
+    <div id="historial-editor" role="group" aria-label="Historial del plano">
+      <button type="button" id="deshacer" aria-label="Deshacer" data-tooltip="Deshacer" aria-keyshortcuts="Control+Z Meta+Z" disabled>Deshacer</button>
+      <button type="button" id="rehacer" aria-label="Rehacer" data-tooltip="Rehacer" aria-keyshortcuts="Control+Shift+Z Meta+Shift+Z Control+Y" disabled>Rehacer</button>
+    </div>
+    <button id="vista-editor"><svg class="ico" aria-hidden="true"><use href="#i-ver"></use></svg>Vista previa</button>
+    <button id="guardar-editor" class="primario">Guardar</button>
+  </header>
+  <dialog id="dialogo-guardar" class="interfaz-zonas" aria-labelledby="titulo-guardar">
+    <form id="form-guardar-editor">
+      <h2 id="titulo-guardar">Guardar plano</h2>
+      <label>Nombre del mapa<input id="nombre-guardar" required maxlength="80" autocomplete="off"></label>
+      <div><button type="button" id="cancelar-guardar">Cancelar</button><button class="primario">Guardar</button></div>
+    </form>
+  </dialog>
 
   <!-- Lateral izquierdo: leyenda, vista y herramientas del editor. Sticky en pantallas
        anchas; en angostas pasa arriba del plano. Los grupos se pliegan (details). -->
   <aside class="lateral lateral-herramientas" aria-label="Herramientas">
+    <section id="catalogo-editor" class="interfaz-zonas">
+      <h2>Zonas físicas</h2>
+      <div id="zonas-origen"></div>
+      <button class="enlace-zona" id="crear-zona-editor">＋ Crear zona</button>
+      <div id="atajos-filas"><h3>Seleccionar filas</h3><div id="filas-editor"></div></div>
+      <div class="aforo-editor"><span>Aforo del nivel</span><strong id="capacidad-editor"></strong>
+        <div id="barra-aforo" aria-hidden="true"></div><span id="detalle-aforo"></span>
+      </div>
+    </section>
     <details class="grupo" open>
       <summary>Vista</summary>
       <!-- Botones de icono: sin title (algunos lectores lo anuncian en lugar de aria-label);
@@ -99,10 +131,6 @@
     </div>
     <details class="grupo" open id="grupo-mapa" hidden>
       <summary>Mapa</summary>
-      <div class="herramientas" role="group" aria-label="Historial del plano">
-        <button type="button" id="deshacer" aria-keyshortcuts="Control+Z Meta+Z" disabled>Deshacer</button>
-        <button type="button" id="rehacer" aria-keyshortcuts="Control+Shift+Z Meta+Shift+Z Control+Y" disabled>Rehacer</button>
-      </div>
       <p class="pista" id="estado-guardado" role="status">Sin cambios pendientes.</p>
       <!-- Guardar el diseño con nombre, en el navegador o como JSON. -->
       <div class="herramientas" id="herramientas-mapa" role="group" aria-label="Guardar mapa">
@@ -168,7 +196,7 @@
       </details>
       <details class="grupo" open>
         <summary>Distribución del plano</summary>
-        <p class="pista">Las bandas organizan el espacio. Sus nombres son independientes de las zonas físicas.</p>
+        <p class="pista">La zona de una banda se hereda al crear lugares. Usa «Seleccionar lugares» para reasignar los existentes.</p>
         <ol id="lista-bandas"></ol>
           <div class="rejilla-iconos herramientas">
             <button type="button" class="icono" id="agregar-banda-filas" aria-label="Agregar una banda de filas al final" data-tooltip="Banda de filas"><svg class="ico" aria-hidden="true" focusable="false"><use href="#i-agregar-filas"></use></svg></button>
@@ -302,6 +330,11 @@
     <!-- Pie: una sola barra fija. El estado a la izquierda; el resumen de la selección a la
          derecha, con un boton que despliega hacia arriba el detalle de las butacas elegidas. -->
     <footer class="barra-estado">
+      <div id="zoom-editor" class="interfaz-zonas">
+        <button id="menos-editor" aria-label="Alejar plano">−</button><span id="escala-editor"></span>
+        <button id="mas-editor" aria-label="Acercar plano">+</button>
+        <button id="ajustar-editor" aria-label="Ajustar a la sala"><svg class="ico" aria-hidden="true"><use href="#i-ajustar"></use></svg></button>
+      </div>
       <div class="mensajes">
         <p class="aviso" id="aviso" role="status"></p>
         <p class="estado" id="estado" role="status"></p>
@@ -324,6 +357,21 @@
 
   <!-- Lateral derecho, solo en modo editor: guardar el mapa y el diseño de la sala. -->
   <aside class="lateral lateral-configuracion" id="lateral-configuracion" aria-label="Piezas del plano" hidden>
+    <section id="inspector-editor" class="interfaz-zonas">
+      <div class="titulo-seleccion"><h2>Selección</h2><button id="limpiar-lugares" aria-label="Limpiar selección">×</button></div>
+      <strong id="cuenta-lugares" aria-live="polite"></strong>
+      <p id="origen-lugares"></p>
+      <div class="acciones-lugares">
+        <button id="todos-lugares">Todo el nivel</button>
+        <button id="grupo-lugares" hidden></button>
+      </div>
+      <fieldset id="destinos-editor"><legend>Zona física de destino</legend><div id="zonas-destino"></div></fieldset>
+      <button class="enlace-zona" id="crear-desde-seleccion">＋ Crear con selección</button>
+      <div class="confirmacion-zona">
+        <p id="impacto-zona" role="status"></p>
+        <button class="primario" id="asignar-lugares">Asignar zona</button>
+      </div>
+    </section>
     <!-- Solo en modo editor. Los botones de pieza actuan sobre la pieza activa. -->
     <div id="herramientas-editor" role="group" aria-label="Editar mesas, bloques, butacas y formas" hidden>
       <details class="grupo" open>
@@ -474,12 +522,24 @@
     </div>
   </aside>
 
+  <dialog id="dialogo-zona" class="interfaz-zonas" aria-labelledby="titulo-zona">
+    <form id="form-zona-editor">
+      <h2 id="titulo-zona"></h2>
+      <label>Nombre de la zona<input id="nombre-zona-editor" required autocomplete="off"></label>
+      <fieldset><legend>Color en el plano</legend><div id="paleta-editor"></div></fieldset>
+      <p id="aviso-zona" role="status"></p>
+      <div><button type="button" id="borrar-zona-editor">Eliminar</button>
+        <button type="button" id="cancelar-zona-editor">Cancelar</button>
+        <button class="primario" id="aceptar-zona-editor">Crear</button></div>
+    </form>
+  </dialog>
 </div>
 
 <script>{{MODELO}}
 {{MAPAS}}{{OPERACIONES_PLANO}}{{HISTORIAL}}{{EVENTOS}}{{EXPLORACION}}
 {{DIBUJO}}{{INTERFAZ}}
 {{EDITOR}}
+{{ZONAS_EDITOR}}
 {{PERSISTENCIA}}
 {{CONECTOR}}</script>
 </body>

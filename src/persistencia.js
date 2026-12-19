@@ -81,6 +81,7 @@ function redibujar(tipo) {
   zonaExplorada = null;
   palcoExplorado = null;
   seleccionFisica.clear();
+  reiniciarLugares();
   if (arrastreMesa) terminarArrastreMesa(false);
   tipoActual = tipo;
   if (TIPOS_DE_SALA[tipo].revisionFisica?.estado === 'publicada' && modo === 'editor') cambiarModo('vista');

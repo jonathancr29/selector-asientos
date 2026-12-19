@@ -482,12 +482,16 @@ function agregarZona(plano, nombre = 'Zona') {
 }
 
 // Cambia el nombre fisico; rechaza tarifas para evitar reintroducirlas en el mapa.
-function editarZona(plano, id, { nombre, precio }) {
+function editarZona(plano, id, { nombre, precio, color }) {
   if (precio !== undefined) return { motivo: 'las tarifas se configuran por evento en Sin Taquilla' };
   const nuevo = copiarPlano(plano);
   const lista = copiarZonas(zonasDe(nuevo));
   const zona = lista.find((z) => z.id === id);
   if (!zona) return { motivo: 'esa zona ya no existe' };
+  if (color !== undefined) {
+    if (!colorDeZonaValido(color)) return { motivo: 'color de zona no válido' };
+    zona.color = color;
+  }
   if (nombre !== undefined) {
     const limpio = String(nombre).trim();
     if (!limpio || limpio.length > NOMBRE_MAXIMO) return { motivo: 'el nombre de la zona debe tener entre 1 y ' + NOMBRE_MAXIMO + ' caracteres' };
@@ -500,17 +504,76 @@ function editarZona(plano, id, { nombre, precio }) {
   return nuevo;
 }
 
+// La vista previa y la confirmacion usan exactamente las mismas reglas. No copiar
+// el inventario en cada clic ni dejar que un cambio parcial rompa un grupo.
+function preverZonaDeLugares(plano, lista, ids, zona) {
+  if (plano.revisionFisica?.estado === 'publicada') return { motivo: 'Crea una revisión en borrador.' };
+  if (!zonasDe(plano).some((z) => z.id === zona)) return { motivo: 'Elige una zona de destino.' };
+  const cambios = [];
+  let ocupadas = 0;
+  const mesasAfectadas = new Set();
+  const otrasMesas = new Set();
+  const etiquetas = new Set();
+  for (const b of lista) {
+    const seleccionada = ids.has(b.id);
+    if (seleccionada && b.estado === 'ocupada') ocupadas++;
+    const cambia = seleccionada && b.estado !== 'ocupada' && b.zona !== zona;
+    const f = plano.identidadFisica?.[b.claveDiseno || b.id];
+    if (cambia) {
+      if (f?.sectorId || f?.filaId || f?.grupoId) {
+        return { motivo: 'Hay lugares vinculados a un sector, fila física o palco. Revisa su pertenencia en Diseño del recinto.' };
+      }
+      cambios.push(b);
+      if (b.grupo) mesasAfectadas.add(b.grupo.id);
+    } else if (b.grupo && b.zona !== zona) otrasMesas.add(b.grupo.id);
+    if (plano.modoNumeracion === 'oficial' && f?.numero && (cambia || b.zona === zona)) {
+      const clave = claveEtiquetaFisica({ ...f, zona });
+      if (etiquetas.has(clave)) return { motivo: 'Se repetiría una etiqueta oficial en la zona de destino.' };
+      etiquetas.add(clave);
+    }
+  }
+  for (const id of mesasAfectadas) if (otrasMesas.has(id)) {
+    return { motivo: 'La mesa quedaría dividida. Selecciona la mesa completa o exclúyela si tiene lugares ocupados.' };
+  }
+  return { cambios, ocupadas };
+}
+
+function asignarZonaDeLugares(plano, lista, ids, zona) {
+  const resultado = preverZonaDeLugares(plano, lista, ids, zona);
+  if (resultado.motivo || !resultado.cambios.length) return { ...resultado, plano };
+  const nuevo = copiarPlano(plano);
+  nuevo.zonasDeAsiento ||= {};
+  nuevo.zonasFisicasConfirmadas ||= {};
+  for (const b of resultado.cambios) {
+    const f = nuevo.identidadFisica?.[b.claveDiseno || b.id];
+    if (f) fijarZonaInventario(nuevo, f, zona);
+    if (zona === b.zonaOriginal) {
+      delete nuevo.zonasDeAsiento[b.id];
+      delete nuevo.zonasFisicasConfirmadas[b.id];
+    } else {
+      nuevo.zonasDeAsiento[b.id] = zona;
+      nuevo.zonasFisicasConfirmadas[b.id] = zona;
+    }
+  }
+  return { ...resultado, plano: nuevo };
+}
+
 // Elimina una zona que nadie usa. La de mesas y la ultima zona de filas se quedan.
-function eliminarZona(plano, id) {
+function motivoEliminarZona(plano, id) {
   const lista = zonasDe(plano);
   const zona = lista.find((z) => z.id === id);
-  if (!zona) return { motivo: 'esa zona ya no existe' };
-  if (id === 'mesas') return { motivo: 'la zona de mesas no se puede eliminar' };
-  if (!lista.some((z) => z.id !== id && z.id !== 'mesas')) return { motivo: 'debe quedar al menos una zona para filas' };
+  if (!zona) return 'esa zona ya no existe';
+  if (id === 'mesas') return 'la zona de mesas no se puede eliminar';
+  if (!lista.some((z) => z.id !== id && z.id !== 'mesas')) return 'debe quedar al menos una zona para filas';
   const usos = usosDeZona(plano, id);
-  if (usos) return { motivo: zona.nombre + ' está en uso (' + plural(usos, 'banda o pieza', 'bandas o piezas') + '); cámbialas de zona antes' };
+  if (usos) return zona.nombre + ' está en uso (' + plural(usos, 'banda o pieza', 'bandas o piezas') + '); cámbialas de zona antes';
+}
+
+function eliminarZona(plano, id) {
+  const motivo = motivoEliminarZona(plano, id);
+  if (motivo) return { motivo };
   const nuevo = copiarPlano(plano);
-  nuevo.zonas = copiarZonas(lista.filter((z) => z.id !== id));
+  nuevo.zonas = copiarZonas(zonasDe(plano).filter((z) => z.id !== id));
   return nuevo;
 }
 

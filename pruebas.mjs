@@ -3861,6 +3861,76 @@ test('un area es un rectangulo de celdas con las esquinas en cualquier orden', (
                             'luneta-B1', 'luneta-B2', 'luneta-B3', 'luneta-B4']);
 });
 
+test('editor de zonas: el lote conserva identidad, ocupacion y bloqueo, y solo confirma los cambios', () => {
+  const a = cargar();
+  const p = conVip(a);
+  a.generarPlano('mixta-ambos', p);
+  const antes = structuredClone(p);
+  const ids = new Set(['luneta-A2', 'luneta-B5', 'luneta-C3']);
+  const previa = a.preverZonaDeLugares(p, a.butacas, ids, 'zona1');
+  assert.equal(previa.ocupadas, 1);
+  assert.deepEqual(previa.cambios.map(b => b.id), ['luneta-A2', 'luneta-C3']);
+  const { plano, cambios } = a.asignarZonaDeLugares(p, a.butacas, ids, 'zona1');
+  assert.deepEqual(cambios, previa.cambios);
+  assert.deepEqual(p, antes);
+  assert.deepEqual(plano.zonasDeAsiento, { 'luneta-A2': 'zona1', 'luneta-C3': 'zona1' });
+  assert.deepEqual(plano.zonasFisicasConfirmadas, plano.zonasDeAsiento);
+  assert.equal(plano.identidadFisica['luneta-B5'].zona, 'luneta');
+  assert.deepEqual(plano.bloqueadas, p.bloqueadas);
+  a.generarPlano('mixta-ambos', plano);
+  assert.deepEqual(a.butacas.filter(b => b.zona === 'zona1').map(b => b.id), ['luneta-A2', 'luneta-C3']);
+  assert.equal(a.asignarZonaDeLugares(plano, a.butacas, ids, 'zona1').plano, plano);
+  const vuelta = a.asignarZonaDeLugares(plano, a.butacas, ids, 'luneta').plano;
+  assert.deepEqual(vuelta.zonasDeAsiento, {});
+  assert.deepEqual(vuelta.zonasFisicasConfirmadas, {});
+  assert.deepEqual(vuelta.identidadFisica, p.identidadFisica);
+});
+
+test('editor de zonas: un conflicto cancela todo el lote y no rompe mesas ni pertenencias', () => {
+  const a = cargar();
+  const p = conVip(a);
+  a.generarPlano('mixta-ambos', p);
+  const probar = (plano, ids, motivo, zona = 'zona1') => {
+    const r = a.asignarZonaDeLugares(plano, a.butacas, new Set(ids), zona);
+    assert.match(r.motivo, motivo);
+    assert.equal(r.plano, plano);
+  };
+  const id = 'luneta-A1';
+  probar(p, [id], /destino/, 'inexistente');
+  probar({ ...p, revisionFisica: { estado: 'publicada' } }, [id], /borrador/);
+  probar(p, [id, 'M1-N1'], /mesa quedaría dividida/);
+  const mesa = (numero) => a.butacas.filter(b => b.grupo?.id === numero).map(b => b.id);
+  probar(p, mesa('M2'), /ocupados/);
+  assert.equal(a.asignarZonaDeLugares(p, a.butacas, new Set(mesa('M1')), 'zona1').cambios.length, 4);
+  for (const campo of ['sectorId', 'filaId', 'grupoId']) {
+    const q = a.copiarPlano(p);
+    q.identidadFisica[id][campo] = 'entidad';
+    probar(q, [id, 'luneta-A2'], /vinculados/);
+  }
+  const oficial = a.cambiarNumeracion(p, 'oficial');
+  probar(oficial, [id], /etiqueta oficial/, 'general');
+  const cambio = a.asignarZonaDeLugares(oficial, a.butacas, new Set([id]), 'zona1');
+  assert.deepEqual(cambio.plano.identidadFisica[id], { ...oficial.identidadFisica[id], zona: 'zona1' });
+});
+
+test('editor de zonas: color opcional validado sin alterar mapas anteriores ni introducir tarifas', () => {
+  const a = cargar();
+  const p = conVip(a);
+  const color = '#D42a8F';
+  const nuevo = a.editarZona(p, 'zona1', { color });
+  assert.equal(p.zonas.at(-1).color, undefined);
+  const mapa = a.mapaDesdePlano('Paleta', nuevo);
+  assert.equal(mapa.zonas.at(-1).color, color);
+  assert.deepEqual(a.validarMapa(mapa).mapa.zonas, nuevo.zonas);
+  assert.equal(a.zonas.zona1.color, color);
+  assert.deepEqual(Object.keys(mapa.zonas[0]), ['id', 'nombre']);
+  for (const invalido of [null, 123, '#abc', 'red', '#12345Z', '#01234567', ['#112233']]) {
+    assert.match(a.editarZona(p, 'zona1', { color: invalido }).motivo, /color/);
+    mapa.zonas.at(-1).color = invalido;
+    assert.match(a.validarMapa(mapa).errores.join(' '), /color/);
+  }
+});
+
 test('asignarZonaEnArea pinta las butacas libres del area y deja las ocupadas', () => {
   const api = cargar();
   const vip = conVip(api);

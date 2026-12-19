@@ -9,7 +9,7 @@ let mesaActiva = null;     // id de la mesa sobre la que actuan los botones y at
 const piezasActivas = new Set();
 let herramienta = 'mesas'; // en el editor: 'mesas' (colocar), 'bloquear' o 'zona' (butacas)
 // Las herramientas que trabajan sobre butacas: las butacas responden y se recorren.
-const conButacas = () => ['bloquear', 'zona', 'numeracion', 'ajustar', 'fisica'].includes(herramienta);
+const conButacas = () => ['bloquear', 'zona', 'numeracion', 'ajustar', 'fisica', 'seleccion'].includes(herramienta);
 let bandaActiva = null;    // id de la banda, vertical o franja seleccionada (excluye a mesaActiva)
 let tipoActual, salaActual;
 // Plano guardado por tipo de sala: { 'mixta-ambos': { bandas, mesas, siguiente,
@@ -298,6 +298,7 @@ function fotoDelPlano() {
 
 function actualizarEstadoEdicion() {
   const historial = historiales[tipoActual];
+  document.getElementById('borrador-editor').textContent = historial?.tieneCambios() ? 'Sin guardar' : 'Borrador';
   document.getElementById('deshacer').disabled = !historial || !historial.puedeDeshacer();
   document.getElementById('rehacer').disabled = !historial || !historial.puedeRehacer();
   document.getElementById('estado-guardado').textContent = historial && historial.tieneCambios()
@@ -309,6 +310,7 @@ function restaurarEdicion(accion) {
   const historial = historiales[tipoActual];
   const estado = historial && historial[accion]();
   if (!estado) return;
+  reiniciarLugares();
   if (estado.plano === null) delete planos[tipoActual];
   else planos[tipoActual] = conciliarIdentidadAlRestaurar(actual, JSON.parse(estado.plano));
   restaurandoHistorial = true;
@@ -880,6 +882,7 @@ function cambiarModo(nuevo) {
   document.getElementById('herramienta-numeracion').setAttribute('aria-pressed', 'false');
   document.getElementById('herramienta-ajustar').setAttribute('aria-pressed', 'false');
   herramienta = 'mesas';
+  reiniciarLugares();
   seleccionFisica.clear();
   svg.classList.remove('bloqueando', 'pintando', 'numerando');
   document.getElementById('herramienta-bloquear').setAttribute('aria-pressed', 'false');
@@ -907,10 +910,11 @@ function actualizarAccesoButacas() {
 function cambiarHerramienta(nueva) {
   if (arrastreMesa) terminarArrastreMesa(false);
   limpiarArea();
+  if (herramienta === 'seleccion') reiniciarLugares();
   herramienta = nueva;
   const bloqueando = herramienta === 'bloquear';
   const pintando = herramienta === 'zona';
-  svg.classList.toggle('numerando', ['numeracion', 'ajustar', 'fisica'].includes(herramienta));
+  svg.classList.toggle('numerando', ['numeracion', 'ajustar', 'fisica', 'seleccion'].includes(herramienta));
   document.getElementById('herramienta-fisica').setAttribute('aria-pressed', String(herramienta === 'fisica'));
   document.getElementById('herramienta-numeracion').setAttribute('aria-pressed', String(herramienta === 'numeracion'));
   document.getElementById('herramienta-ajustar').setAttribute('aria-pressed', String(herramienta === 'ajustar'));
@@ -930,7 +934,7 @@ function cambiarHerramienta(nueva) {
   bandaActiva = null;
   dibujarTodo();
   actualizarControles();
-  anunciar(bloqueando
+  anunciar(herramienta === 'seleccion' ? ayudaSeleccionLugares : bloqueando
     ? 'Bloquear butacas: haz clic en una butaca para bloquearla o desbloquearla.'
     : pintando
     ? 'Asignar zona: elige la zona y haz clic en las butacas. Las marcadas con la palomita ya son de esa zona.'
@@ -1120,7 +1124,7 @@ function dibujarArea(area, quitando = false, etiqueta = null) {
   if (!area) return;
   const ancho = (area.x2 - area.x1 + 1) * PASO, alto = (area.y2 - area.y1 + 1) * PASO;
   capaArea.appendChild(nodo('rect', { x: area.x1 * PASO, y: area.y1 * PASO, width: ancho, height: alto, rx: 2 }));
-  const cuantas = etiqueta || libresEnArea(area).length;
+  const cuantas = etiqueta || (herramienta === 'seleccion' ? butacasEnArea(butacasVisibles(), area) : libresEnArea(area)).length;
   if (!cuantas) return;
   // El conteo va debajo del rectangulo, y encima si el area llega al borde de la sala:
   // ahi abajo se saldria del plano.
@@ -1133,7 +1137,11 @@ function dibujarArea(area, quitando = false, etiqueta = null) {
 
 // Aplica el area con la herramienta activa. 'devolver' es lo que hace Alt: la zona
 // de siempre, o desbloquear.
-function aplicarArea(area, devolver) {
+function aplicarArea(area, devolver, suma = false) {
+  if (herramienta === 'seleccion') {
+    seleccionarLugares(butacasEnArea(butacasVisibles(), area), suma, devolver);
+    return;
+  }
   const plano = planoEditable();
   const pincel = document.getElementById('zona-pincel').value;
   const pintando = herramienta === 'zona';
@@ -1172,7 +1180,9 @@ function extenderArea(elemento, flecha) {
   areaTeclado.hasta = { x: hasta.x, y: hasta.y };
   const area = areaDeCeldas(areaTeclado.desde, areaTeclado.hasta);
   dibujarArea(area);
-  anunciar(plural(libresEnArea(area).length, 'butaca', 'butacas') + ' en el área. Enter para aplicar, Alt+Enter para deshacer.');
+  if (herramienta === 'seleccion') anunciar(plural(butacasEnArea(butacasVisibles(), area).length, 'lugar', 'lugares') +
+    ' en el área. Enter selecciona, Ctrl+Enter suma y Alt+Enter resta.');
+  else anunciar(plural(libresEnArea(area).length, 'butaca', 'butacas') + ' en el área. Enter para aplicar, Alt+Enter para deshacer.');
 }
 
 function limpiarArea() {
@@ -1244,6 +1254,7 @@ function cambiarNivelVista(id) {
   if (nuevo.motivo) { anunciar(nuevo.motivo); return; }
   if (arrastreMesa) terminarArrastreMesa(false);
   limpiarArea(); marcarActivas([]); bandaActiva = null;
+  reiniciarLugares();
   seleccionFisica.clear();
   planos[tipoActual] = nuevo;
   salaActual = generarPlano(tipoActual, nuevo);

@@ -36,7 +36,7 @@ function texto(clase, x, y, contenido) {
 // cuando sus lugares lo estan.
 function marcarTableroDeMesa(tablero, id) {
   const mesa = mesasPorId.get(id);
-  if (!mesa || !mesa.completa) return;
+  if (!mesa || !mesa.completa || herramienta === 'seleccion') return;
   tablero.classList.add('completa');
   const libres = (lugaresPorGrupo.get(id) || []).filter(b => b.estado === 'libre');
   if (libres.length && libres.every((b) => elegidas.has(b.id))) tablero.classList.add('elegida');
@@ -172,13 +172,12 @@ function dibujarSubtitulo(m) {
 // Todos pasan 3:1 contra el fondo del plano y ninguno es el azul de las piezas,
 // el rojo de ocupada ni el verde de la sombra.
 const COLORES_DE_CAPA = ['#fbbf24', '#a78bfa', '#2dd4bf', '#f472b6', '#fb923c', '#22d3ee', '#bef264', '#e879f9'];
-// El color es de la **zona**: dos bandas que comparten zona se ven del mismo color, en el
-// panel y en el plano, porque comparten nombre y precio. Las que no tienen zona (un
-// espacio sin precio, una franja o una vertical) toman el suyo por su orden en el árbol.
+// Las bandas con zona comparten su color. El resto sigue el orden del arbol.
 function colorDeCapa(id) {
   const banda = bandaDe(salaActual, id);
   const zona = banda && zonaDeBanda(banda);
   if (zona) {
+    if (zonas[zona]?.color) return zonas[zona].color;
     const i = Object.keys(zonas).indexOf(zona);
     return i < 0 ? null : COLORES_DE_CAPA[i % COLORES_DE_CAPA.length];
   }
@@ -258,7 +257,8 @@ function dibujarButacas() {
   porId.clear();
   const bloqueando = modo === 'editor' && herramienta === 'bloquear';
   const pintando = modo === 'editor' && herramienta === 'zona';
-  const numerando = modo === 'editor' && ['numeracion', 'ajustar', 'fisica'].includes(herramienta);
+  const seleccionando = modo === 'editor' && herramienta === 'seleccion';
+  const numerando = seleccionando || (modo === 'editor' && ['numeracion', 'ajustar', 'fisica'].includes(herramienta));
   const pincel = document.getElementById('zona-pincel').value;
   // En el primer dibujo se injerta un fragmento. En los siguientes, cada id conserva
   // su nodo, foco y lugar en el arbol si no cambio; solo se mueven los que cambiaron
@@ -269,7 +269,8 @@ function dibujarButacas() {
     const amplia = b.siluetaAmplia || b.butacaNumerada || b.accesoGeneral;
     const numerada = b.butacaNumerada && !b.accesoGeneral;
     const seleccionable = b.estado === 'libre';
-    const elegida = modo === 'editor' && herramienta === 'fisica' ? seleccionFisica.has(b.id) : elegidas.has(b.id);
+    const elegida = seleccionando ? lugaresEditor.has(b.id)
+      : modo === 'editor' && herramienta === 'fisica' ? seleccionFisica.has(b.id) : elegidas.has(b.id);
     // Al bloquear, cada butaca es un checkbox de «bloqueada»; las ocupadas no se tocan.
     // Con el pincel, cada butaca es un checkbox de «de la zona elegida», marcada con la
     // palomita si ya es de esa zona. Las ocupadas no cambian de zona.
@@ -277,6 +278,8 @@ function dibujarButacas() {
     const marcada = bloqueando ? b.estado === 'bloqueada' : pintando ? dePincel : elegida;
     const inactiva = b.accesoGeneral ? false : numerando ? false : bloqueando || pintando ? b.estado === 'ocupada' : !seleccionable;
     const g = anteriores.get(b.id) || nodo('g', { role: 'checkbox' });
+    if (seleccionando) g.style.setProperty('--zona', coloresEditor.get(b.zona));
+    else if (g.style.length) g.style.removeProperty('--zona');
     if (!anteriores.has(b.id)) {
       g.dataset.id = b.id;
       // El area sensible ocupa exactamente la celda. El glifo queda encima.
@@ -392,6 +395,7 @@ function dibujarTodo() {
   if (eventoConectado) aplicarEventoAButacas();
   mesasPorId = new Map(mesas.map(m => [m.id, m]));
   lugaresPorGrupo = agruparLugaresPorGrupo(butacasVisibles());
+  prepararEditorZonas();
   if (herramienta === 'zona') llenarPincel();
   capaMuebles.textContent = '';
   capaSubtitulos.textContent = '';
@@ -404,4 +408,5 @@ function dibujarTodo() {
   dibujarSeleccionBanda();
   dibujarTiradores();
   actualizarExploradorZonas();
+  if (herramienta === 'seleccion') dibujarEditorZonas();
 }
