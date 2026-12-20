@@ -227,25 +227,67 @@ function descargarDocumento(dato, nombre) {
   setTimeout(() => URL.revokeObjectURL(enlace.href), 0);
 }
 
+// La comprobacion y las dos salidas pasan por el mismo candidato. Revalidar en
+// cada intento sin sustituir la escena, el nivel, la seleccion ni sus nodos.
+function validarSalidaFisica(nombre, congelar = false) {
+  return conservarEscenaGenerada(() => {
+    const candidato = mapaDesdePlano(nombre, planoEditable(), new Date().toISOString(), idsActuales());
+    return congelar ? publicarRevisionFisica(candidato) : exportarLugaresDeMapa(candidato);
+  });
+}
+
+function mostrarResultadoFisico(mensaje, errores) {
+  if (errores) {
+    mensaje += errores.slice(0, 3).join('; ') + (errores.length > 3 ? '… (' + errores.length + ' problemas)' : '') + '.';
+    if (modo === 'editor' && !eventoConectado && !probandoBoletos) {
+      abrirSeccionEditor('seleccion');
+      filtroRevision = '';
+      cambiarCapaEditor('validacion');
+      const lote = lotesVisibles()[0];
+      if (lote) revisarLote(lote);
+    }
+  }
+  if (revisionEditor) {
+    const panel = controlZona('resultado-revision');
+    panel.hidden = false;
+    panel.textContent = mensaje;
+    panel.classList.toggle('fallo', Boolean(errores));
+    controlZona('salida-revision').hidden = Boolean(errores);
+    if (!loteActivo || !errores) panel.focus();
+  }
+  anunciar(mensaje);
+}
+
+controlZona('comprobar-revision').onclick = () => {
+  if (!revisionEditor || probandoBoletos || eventoConectado) return;
+  const nombre = campoNombre.value.trim() || TIPOS_DE_SALA[tipoActual].nombre;
+  const { errores, catalogo } = validarSalidaFisica(nombre);
+  if (errores) return mostrarResultadoFisico('Revisa el recinto. ', errores);
+  mostrarResultadoFisico('Catálogo válido · ' + nombre + ' · Revisión ' + catalogo.revision.numero + '. ' +
+    plural(catalogo.lugares.length, 'lugar', 'lugares') + '. Puedes exportar o congelar el recinto. Los boletos se descargan aparte.');
+};
+controlZona('catalogo-revision').onclick = () => controlZona('exportar-lugares').click();
+controlZona('congelar-revision').onclick = () => controlZona('publicar-revision').click();
+
 document.getElementById('publicar-revision').addEventListener('click', () => {
+  if (modo !== 'editor' || eventoConectado || probandoBoletos) return;
   const nombre = campoNombre.value.trim() || TIPOS_DE_SALA[tipoActual].nombre;
   if (leerDestinoDeMapa(nombre) === undefined) return;
-  const candidato = mapaDesdePlano(nombre, planoEditable(), new Date().toISOString(), idsActuales());
-  const resultado = publicarRevisionFisica(candidato);
-  salaActual = generarPlano(tipoActual, planos[tipoActual]); dibujarTodo();
-  if (resultado.errores) { anunciar('No se congeló la revisión: ' + resultado.errores.slice(0, 3).join('; ') + '.'); return; }
-  const pendientes = boletosPorPlano.get(historiales[claveDeMapa(nombre)])?.historial.tieneCambios();
+  const resultado = validarSalidaFisica(nombre, true);
+  if (resultado.errores) return mostrarResultadoFisico('No se congeló la revisión: ', resultado.errores);
+  const numero = resultado.catalogo.revision.numero;
+  const pendientes = [tipoActual, claveDeMapa(nombre)].some(clave => boletosPorPlano.get(historiales[clave])?.historial.tieneCambios());
   if (!confirm((pendientes ? 'Se perderán los boletos sin descargar. ' : '') +
-      'Congelar la revisión ' + candidato.revisionFisica.numero + ' con ' + resultado.catalogo.lugares.length +
+      'Congelar la revisión ' + numero + ' de «' + nombre + '» con ' + resultado.catalogo.lugares.length +
       ' lugares. Sus IDs y ubicación quedarán cerrados; para editar crearás otra revisión. ¿Continuar?')) return;
   const almacen = leerDestinoDeMapa(nombre);
   if (almacen === undefined) return;
   if (almacen) { almacen[nombre] = resultado.mapa; if (!escribirAlmacen(almacen)) { anunciar('No se pudo guardar la revisión. Exporta el borrador y vuelve a intentar.'); return; } }
   const clave = registrarMapa(resultado.mapa);
   historiales[tipoActual].marcarGuardado(); delete planos[clave]; delete historiales[clave];
-  descargarDocumento(resultado.mapa, nombreDeArchivo(nombre).replace('.json', '-revision-' + candidato.revisionFisica.numero + '.json'));
+  descargarDocumento(resultado.mapa, nombreDeArchivo(nombre).replace('.json', '-revision-' + numero + '.json'));
   construirSelector(clave); redibujar(clave);
-  anunciar('Revisión ' + candidato.revisionFisica.numero + ' congelada y exportada. No se ha publicado en Sin Taquilla.');
+  anunciar('Revisión ' + numero + ' congelada y exportada. No se ha publicado en Sin Taquilla.');
 });
 
 document.getElementById('nuevo-borrador').addEventListener('click', () => {
@@ -280,6 +322,7 @@ function exportarMapa() {
 function revisarZonasFisicas() {
   if (modo !== 'editor' || eventoConectado || probandoBoletos) return;
   abrirSeccionEditor('seleccion');
+  filtroRevision = '';
   cambiarCapaEditor('validacion');
   const lote = revisionEditor.lotes.find(l => l.tipo === 'pendiente') || revisionEditor.lotes[0];
   if (lote) revisarLote(lote);
@@ -288,16 +331,8 @@ function revisarZonasFisicas() {
 
 function exportarCatalogoLugares() {
   const nombre = campoNombre.value.trim() || TIPOS_DE_SALA[tipoActual].nombre;
-  const mapa = mapaDesdePlano(nombre, planoEditable(), new Date().toISOString(), idsActuales());
-  const { catalogo, errores } = exportarLugaresDeMapa(mapa);
-  // La validacion genera el mapa candidato: vuelve a mostrar el que se edita.
-  salaActual = generarPlano(tipoActual, planos[tipoActual]);
-  dibujarTodo();
-  if (errores) {
-    anunciar('No se pudo exportar el catálogo: ' + errores.slice(0, 3).join('; ') +
-      (errores.length > 3 ? '… (' + errores.length + ' problemas)' : '') + '.');
-    return;
-  }
+  const { catalogo, errores } = validarSalidaFisica(nombre);
+  if (errores) return mostrarResultadoFisico('No se pudo exportar el catálogo: ', errores);
   const archivo = new Blob([JSON.stringify(catalogo, null, 2) + '\n'], { type: 'application/json' });
   const enlace = document.createElement('a');
   enlace.href = URL.createObjectURL(archivo);

@@ -110,9 +110,23 @@
     <section id="catalogo-editor" class="interfaz-zonas">
       <section id="revision-editor" hidden aria-labelledby="titulo-revision">
         <h2 id="titulo-revision">Validación del recinto</h2>
+        <strong id="estado-revision"></strong>
         <p id="resumen-revision" role="status"></p>
+        <h3>Grupos por revisar</h3>
+        <div id="filtros-revision" role="group" aria-label="Filtrar grupos de revisión">
+          <button data-filtro="error" aria-pressed="false">Errores <strong></strong></button>
+          <button data-filtro="pendiente" aria-pressed="false">Advertencias <strong></strong></button>
+          <button data-filtro="sinBoleto" aria-pressed="false">Recomendaciones <strong></strong></button>
+        </div>
+        <p id="criterio-revision"></p>
         <div id="lotes-revision"></div>
         <button id="siguiente-revision">Revisar siguiente →</button>
+        <button id="comprobar-revision">Comprobar recinto</button>
+        <div id="resultado-revision" role="status" tabindex="-1" hidden></div>
+        <div id="salida-revision" hidden>
+          <button id="catalogo-revision">Exportar lugares</button>
+          <button id="congelar-revision" class="primario">Congelar y exportar revisión</button>
+        </div>
       </section>
       <h2>Zonas físicas</h2>
       <div id="zonas-origen"></div>
@@ -405,6 +419,10 @@
         <p id="ayuda-revision"></p>
         <button id="aceptar-revision" class="primario" hidden>Confirmar zona física</button>
         <button id="renombrar-revision" hidden>Editar nombre</button>
+        <button id="unificar-revision" hidden>Elegir zona común</button>
+        <label id="lugar-revision" hidden>Lugar a corregir<select id="id-revision"></select></label>
+        <button id="numerar-revision" hidden>Editar numeración</button>
+        <button id="boleto-revision" hidden>Elegir tipo de boleto</button>
       </section>
       <div class="selector-editor" role="group" aria-label="Asignar a los lugares">
         <button id="editar-boletos" aria-pressed="false"><svg class="ico" aria-hidden="true"><use href="#i-boleto"></use></svg>Boleto</button>
@@ -433,6 +451,10 @@
       <button class="enlace-zona" id="crear-desde-seleccion">＋ Crear con selección</button>
       <div class="confirmacion-zona">
         <p id="impacto-zona" role="status"></p>
+        <details id="numeracion-prevista" class="prevision-editor" hidden>
+          <summary>Ver cambios de numeración</summary>
+          <section aria-label="Cambios de numeración"></section>
+        </details>
         <button class="primario" id="asignar-lugares">Asignar zona</button>
       </div>
       </div>
@@ -593,6 +615,10 @@
       <label>Nombre de la zona<input id="nombre-zona-editor" required autocomplete="off"></label>
       <fieldset><legend>Color en el plano</legend><div id="paleta-editor"></div></fieldset>
       <p id="aviso-zona" role="status"></p>
+      <details id="numeracion-nueva" class="prevision-editor" hidden>
+        <summary>Ver cambios de numeración</summary>
+        <section aria-label="Cambios de numeración"></section>
+      </details>
       <div><button type="button" id="borrar-zona-editor">Eliminar</button>
         <button type="button" id="cancelar-zona-editor">Cancelar</button>
         <button class="primario" id="aceptar-zona-editor">Crear</button></div>

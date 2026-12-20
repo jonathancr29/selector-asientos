@@ -231,6 +231,11 @@ En el panel derecho elige el destino, revisa el impacto y pulsa **Asignar zona**
   dividiría una mesa, desvincularía un sector, fila física o palco, o repetiría una etiqueta
   oficial, el panel explica el conflicto y el plano queda intacto. La numeración automática
   se recalcula por zona. Se conservan los identificadores físicos de los lugares.
+- Después de elegir el destino, abre **Ver cambios de numeración** para comparar las filas,
+  números de butaca y números de mesa antes de asignar. La lista incluye los lugares vecinos
+  que cambian fuera de la selección. **Ver más cambios** muestra otros veinte. También está
+  disponible en **Crear con selección**. Consultar o cancelar esta vista conserva el plano
+  y el historial.
 
 En **Diseño del recinto** sigue disponible el pincel de asignación directa. El selector de
 zona de una banda define la herencia de los lugares nuevos. Para cambiar los existentes,
@@ -255,16 +260,30 @@ plano completo. Pasa el cursor o mueve el foco con las flechas para consultar un
 **123** alterna los números temporalmente. La presentación que se guarda por nivel se sigue
 eligiendo en **Diseño del recinto**.
 
-En **Validación**, el panel izquierdo reúne los avisos de todos los niveles. Cuenta una
-sola vez cada lugar afectado, aunque esté en varios grupos de revisión. Los utilizables son
-los lugares sin bloqueo físico. Elige un aviso o pulsa **Revisar siguiente** para ir al
-nivel y encuadrar los lugares. Puedes corregir un nombre provisional o repetido, localizar
-una mesa dividida entre zonas o revisar etiquetas oficiales en **Diseño del recinto**.
+### Centro de validación
 
-Para asignaciones antiguas, comprueba la ubicación y pulsa **Confirmar zona física** solo
-si todos los lugares del grupo pertenecen a esa zona. El cambio se limita al grupo indicado
-y se puede deshacer en un paso. Cambiar la selección cancela la revisión en curso. La
-exportación y la congelación siguen comprobando el mapa completo.
+Abre **Zonas y lugares → Validación**. El resumen abarca todos los niveles y cuenta una
+sola vez cada lugar con avisos físicos, aunque aparezca en varios grupos. Los utilizables
+son los lugares sin bloqueo físico. Las cifras de los filtros cuentan **grupos**.
+Pulsa un filtro para activarlo o vuelve a pulsarlo para recuperar la lista del recinto.
+
+| Filtro | Qué revisar | Cómo resolverlo |
+|---|---|---|
+| Errores | Nombres provisionales, vacíos o repetidos, grupos en varias zonas y etiquetas repetidas o incompletas | Edita el nombre, elige una zona común o selecciona el ID y abre la herramienta de numeración. |
+| Advertencias | Asignaciones antiguas sin confirmar | Comprueba la ubicación de todo el grupo antes de pulsar **Confirmar zona física**. La confirmación afecta solo a esos IDs y se deshace en un paso. |
+| Recomendaciones | Lugares libres sin tipo de boleto activo en el borrador del evento | Elige un grupo por nivel y zona y asigna el tipo de boleto. Los bloqueados y ocupados quedan fuera. |
+
+Elige un grupo o pulsa **Revisar siguiente** para abrir su nivel y encuadrar los lugares.
+Cambiar la selección cancela la revisión en curso. Los errores y las advertencias impiden
+exportar el catálogo y congelar la revisión. Las recomendaciones comerciales son independientes
+y su historial pertenece al evento. El ejemplo Noche de jazz se identifica como tal.
+
+**Comprobar recinto** valida el mapa completo sin descargar archivos. Si es válido, muestra
+el nombre, la revisión y el total de lugares y permite **Exportar lugares** o **Congelar y
+exportar revisión**. Ambas acciones repiten la validación. Si fallan, el editor muestra
+el motivo y encuadra el primer grupo físico pendiente cuando se puede localizar.
+La congelación requiere confirmación. Puedes seguir guardando un borrador o exportando
+su JSON mientras lo corriges. Descarga los boletos por separado antes de congelar.
 
 ### Asignar tipos de boleto
 

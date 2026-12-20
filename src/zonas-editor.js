@@ -12,6 +12,7 @@ let destinoEditor = '';
 
 function reiniciarLugares() {
   limpiarRealceEditor();
+  prepararPrevision(controlZona('numeracion-prevista'));
   lugaresEditor.clear();
   botonesLugares.clear();
   filasEditor.clear();
@@ -23,8 +24,8 @@ function reiniciarLugares() {
 
 function prepararEditorZonas() {
   const activo = modo === 'editor' && herramienta === 'seleccion';
-  prepararVistaEditor(activo);
   prepararBoletos(activo);
+  prepararVistaEditor(activo);
   controlZona('app').classList.toggle('en-zonas', activo);
   controlZona('modo-diseno').setAttribute('aria-pressed', String(!activo));
   controlZona('modo-zonas').setAttribute('aria-pressed', String(activo));
@@ -223,6 +224,48 @@ function dibujarEditorZonas() {
   actualizarInspectorZonas();
 }
 
+// Comparar etiquetas solo bajo demanda para mantener agil cada gesto de seleccion.
+// Al cambiar el destino o los IDs, la prevision anterior deja de ser aplicable.
+function prepararPrevision(elemento, plano, zona, disponible) {
+  elemento.open = false;
+  elemento.hidden = !disponible;
+  const panel = elemento.querySelector('section');
+  panel.replaceChildren();
+  elemento.ontoggle = null;
+  if (!disponible) return;
+  elemento.ontoggle = () => {
+    if (!elemento.open || elemento.hidden || !indiceEditor) return;
+    const { cambios, motivo } = preverNumeracionDeZona(tipoActual, plano, indiceEditor.visibles, lugaresEditor, zona);
+    if (motivo || !cambios.length) {
+      panel.textContent = motivo || 'Se conservará la numeración de todos los lugares.';
+      return;
+    }
+    const vecinos = cambios.filter(c => !lugaresEditor.has(c.id)).length;
+    const total = document.createElement('p');
+    total.textContent = plural(cambios.length, 'lugar cambia', 'lugares cambian') + ' de numeración.' +
+      (vecinos ? ' ' + plural(vecinos, 'queda', 'quedan') + ' fuera de la selección.' : '');
+    const lista = document.createElement('ul');
+    const mas = document.createElement('button');
+    mas.type = 'button';
+    mas.textContent = 'Ver más cambios';
+    panel.replaceChildren(total, lista, mas);
+    let desde = 0;
+    const mostrarPagina = () => {
+      for (const cambio of cambios.slice(desde, desde + 20)) {
+        const fila = document.createElement('li');
+        const id = document.createElement('strong');
+        id.textContent = cambio.id;
+        fila.append(id, cambio.antes + ' → ' + cambio.despues);
+        lista.append(fila);
+      }
+      desde += 20;
+      mas.hidden = desde >= cambios.length;
+    };
+    mas.onclick = mostrarPagina;
+    mostrarPagina();
+  };
+}
+
 function actualizarInspectorZonas() {
   const n = lugaresEditor.size;
   const seleccion = [...lugaresEditor].map(id => porId.get(id));
@@ -242,10 +285,14 @@ function actualizarInspectorZonas() {
     const valor = String(Boolean(lista.length) && lista.every(b => lugaresEditor.has(b.id)));
     if (boton.getAttribute('aria-pressed') !== valor) boton.setAttribute('aria-pressed', valor);
   }
-  if (editandoBoletos) return actualizarInspectorBoletos();
+  if (editandoBoletos) {
+    prepararPrevision(controlZona('numeracion-prevista'));
+    return actualizarInspectorBoletos();
+  }
   const previa = n && destinoEditor ? preverZonaDeLugares(planoEditable(), indiceEditor.visibles, lugaresEditor, destinoEditor) : null;
   const cambios = previa?.cambios?.length || 0;
   const omitidas = previa?.ocupadas || 0;
+  prepararPrevision(controlZona('numeracion-prevista'), planoEditable(), destinoEditor, cambios);
   controlZona('impacto-zona').textContent = !n ? 'La asignación solo afecta al nivel visible.'
     : !previa ? 'Elige la zona que recibirán los lugares seleccionados.'
     : previa.motivo || (cambios ? plural(cambios, 'lugar', 'lugares') + ' → ' + zonas[destinoEditor].nombre : 'Sin cambios') +
@@ -273,6 +320,9 @@ controlZona('asignar-lugares').onclick = () => {
 
 // ---- Crear y asignar comparten un solo paso del historial.
 const dialogoZona = controlZona('dialogo-zona');
+dialogoZona.addEventListener('close', () => {
+  if (!dialogoZona.open) prepararPrevision(controlZona('numeracion-nueva'));
+});
 const nombreZonaEditor = controlZona('nombre-zona-editor');
 nombreZonaEditor.maxLength = NOMBRE_MAXIMO;
 let zonaEnEdicion = '';
@@ -302,6 +352,7 @@ function abrirDialogoZona(id, asignar = false) {
   const aviso = controlZona('aviso-zona');
   aviso.textContent = bloqueo ? 'No se puede eliminar. ' + bloqueo : '';
   controlZona('aceptar-zona-editor').disabled = false;
+  controlZona('numeracion-nueva').hidden = !asignar;
   if (asignar) {
     const nuevo = agregarZona(planoEditable());
     const previa = nuevo.motivo ? nuevo : preverZonaDeLugares(nuevo, indiceEditor.visibles, lugaresEditor, nuevo.zonas.at(-1).id);
@@ -309,6 +360,7 @@ function abrirDialogoZona(id, asignar = false) {
       (previa.ocupadas ? ' Sin mover por ocupación: ' + previa.ocupadas + '.' : '') +
       (planoEditable().modoNumeracion === 'oficial' ? '' : ' Se recalculará la numeración automática.'));
     controlZona('aceptar-zona-editor').disabled = !previa.cambios?.length;
+    prepararPrevision(controlZona('numeracion-nueva'), nuevo, nuevo.zonas?.at(-1).id, previa.cambios?.length);
   }
   dialogoZona.showModal();
   nombreZonaEditor.select();

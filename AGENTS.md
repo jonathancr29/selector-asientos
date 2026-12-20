@@ -239,6 +239,13 @@ comentarios `// ----`.
   de piso exige recuperar el lote por clave sobre los objetos regenerados. Elegir un aviso
   solo selecciona y encuadra. La confirmación explícita revisa los IDs y la zona del lote
   antes de registrar un solo cambio. Nunca confirmar otros lotes al revisar uno.
+  Los contadores de errores y advertencias son de grupos físicos. Ambos impiden exportar
+  el catálogo o congelar la revisión. Las recomendaciones de `revisionDeBoletos` se limitan
+  a los lugares libres de todos los niveles sin categoría activa. Nunca bloquear el catálogo
+  por el borrador comercial. Revalidar el candidato en cada salida y conservar las dos
+  lecturas del destino al congelar. Usar `conservarEscenaGenerada` al validar y al
+  previsualizar la numeración. Calcular esta última solo al desplegarla, incluidos los
+  cambios indirectos de vecinos. Conservar las referencias del SVG, la compra y el historial.
 
 - **Borrador de boletos por evento.** El inspector comparte `lugaresEditor` con zonas.
   `preverBoletos` y `asignarBoletos` operan por ID sobre los lugares libres del nivel visible.

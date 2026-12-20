@@ -559,6 +559,27 @@ function asignarZonaDeLugares(plano, lista, ids, zona) {
   return { ...resultado, plano: nuevo };
 }
 
+// Solo al desplegar la prevision. Usar el generador real contempla mesas,
+// filas oficiales y vecinos que se renumeran sin pertenecer a la seleccion.
+function preverNumeracionDeZona(tipo, plano, visibles, ids, zona) {
+  const resultado = asignarZonaDeLugares(plano, visibles, ids, zona);
+  if (resultado.motivo) return { motivo: resultado.motivo };
+  if (!resultado.cambios.length) return { cambios: [] };
+  const anteriores = new Map(visibles.map(b => [b.id, b]));
+  return conservarEscenaGenerada(() => {
+    generarPlano(tipo, resultado.plano);
+    const cambios = [];
+    for (const b of butacasVisibles()) {
+      const antes = anteriores.get(b.id);
+      if (antes.fila === b.fila && antes.numero === b.numero && antes.numeroMesa === b.numeroMesa) continue;
+      const etiqueta = lugar => lugar.grupo ? 'Mesa ' + lugar.numeroMesa + ' · ' + lugar.numero
+        : 'Fila ' + lugar.fila + ' · ' + lugar.numero;
+      cambios.push({ id: b.id, antes: etiqueta(antes), despues: etiqueta(b) });
+    }
+    return { cambios };
+  });
+}
+
 // Elimina una zona que nadie usa. La de mesas y la ultima zona de filas se quedan.
 function motivoEliminarZona(plano, id) {
   const lista = zonasDe(plano);

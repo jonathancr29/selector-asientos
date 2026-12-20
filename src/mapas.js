@@ -1272,7 +1272,10 @@ function revisionDeLugares(plano, lista) {
   }
   // El nivel visible se genera al final. Cambiar de piso no debe alterar el orden de revision.
   const orden = new Map(nivelesDe(plano).map((n, i) => [n.id, i]));
-  return { lotes: [...lotes.values()].sort((a, b) => orden.get(a.nivel) - orden.get(b.nivel)), avisos };
+  const grupos = [...lotes.values()].sort((a, b) => orden.get(a.nivel) - orden.get(b.nivel));
+  const advertencias = grupos.filter(l => l.tipo === 'pendiente').length;
+  return { lotes: grupos, avisos, advertencias, errores: grupos.length - advertencias,
+    utilizables: lista.filter(b => b.estado !== 'bloqueada').length };
 }
 
 // Catalogo de un borrador apto para publicar. El evento, la revision, la tarifa y

@@ -3770,6 +3770,78 @@ test('las mesas visibles empiezan en 1 por zona sin cambiar los ids internos', (
   assert.equal(api.muebles.find((m) => m.mesa === 'M3').numero, '2');
 });
 
+test('centro: distingue grupos con errores, confirmaciones y lugares utilizables sin duplicar', () => {
+  const a = cargar();
+  const plano = { bandas:[], zonas: [{id:'a', nombre:'Zona'}, {id:'b', nombre:'Balcón'}],
+    zonasDeAsiento:{ A:'a', B:'a' } };
+  const lista = ['A','B','C','D'].map((id, i) => ({ id, nivel:'n1', zona:i < 2 ? 'a' : 'b',
+    fila:'F', numero:i < 2 ? 1 : i, estado:['ocupada','libre','bloqueada','libre'][i] }));
+  const r = a.revisionDeLugares(plano, lista);
+  assert.deepEqual([r.errores, r.advertencias, r.utilizables, r.avisos.size], [2, 1, 3, 2]);
+  const confirmado = a.confirmarZonasFisicas(plano, r.lotes.find(l => l.tipo === 'pendiente'));
+  const final = a.revisionDeLugares(confirmado, lista);
+  assert.deepEqual([final.errores, final.advertencias], [2, 0]);
+});
+
+test('centro: recomendaciones por nivel y zona solo para libres sin categoria activa', () => {
+  const a = cargar();
+  const plano = { niveles:[{id:'n1'}, {id:'n2'}] };
+  const lista = ['A','B','C','D','E','F','G','H'].map((id, i) => ({ id, nivel:i === 0 ? 'n2' : 'n1',
+    zona:id === 'B' ? 'b' : 'a', estado:i < 6 ? 'libre' : i === 6 ? 'ocupada' : 'bloqueada' }));
+  const evento = { categorias:new Map([['vip',{activa:true}], ['vieja',{activa:false}]]),
+    asignaciones:new Map([['C','vip'], ['D','vieja'], ['E','ausente'], ['retirado','vip']]) };
+  const original = structuredClone({plano, lista, evento});
+  const r = a.revisionDeBoletos(plano, lista, evento);
+  assert.equal(r.libres, 6);
+  assert.deepEqual([...r.pendientes], ['A','B','D','E','F']);
+  assert.deepEqual(r.lotes.map(l => [l.tipo, l.nivel, l.zona, ...l.ids]), [
+    ['sinBoleto','n1','b','B'], ['sinBoleto','n1','a','D','E','F'], ['sinBoleto','n2','a','A'],
+  ]);
+  assert.equal(new Set(r.lotes.map(l => l.clave)).size, 3);
+  assert.deepEqual({plano, lista, evento}, original);
+  for (const id of r.pendientes) evento.asignaciones.set(id, 'vip');
+  assert.equal(a.revisionDeBoletos(plano, lista, evento).lotes.length, 0);
+});
+
+test('centro: la prevision exacta incluye vecinos, filas y mesas sin cambiar la escena', () => {
+  const a = cargar();
+  const tipo = 'mixta-ambos';
+  const p = conVip(a);
+  const plano = JSON.stringify(p);
+  for (const [ids, zona] of [[['luneta-A2'], 'general'], [['M1-N1','M1-N2','M1-S1','M1-S2'], 'zona1']]) {
+    a.generarPlano(tipo, p);
+    const antes = a.butacas.slice();
+    const muebles = a.muebles.slice();
+    const fichas = JSON.stringify(antes);
+    const seleccion = new Set(ids);
+    const { cambios } = a.preverNumeracionDeZona(tipo, p, antes, seleccion, zona);
+    assert.equal(JSON.stringify(p), plano);
+    assert.equal(JSON.stringify(a.butacas), fichas);
+    assert.ok(antes.every((b,i) => b === a.butacas[i]) && muebles.every((m,i) => m === a.muebles[i]));
+    const nuevo = a.asignarZonaDeLugares(p, antes, seleccion, zona);
+    a.generarPlano(tipo, nuevo.plano);
+    const etiqueta = b => b.grupo ? 'Mesa ' + b.numeroMesa + ' · ' + b.numero : 'Fila ' + b.fila + ' · ' + b.numero;
+    const esperados = a.butacas.map((b,i) => ({id:b.id, antes:etiqueta(antes[i]), despues:etiqueta(b)}))
+      .filter(c => c.antes !== c.despues);
+    assert.deepEqual(cambios, esperados);
+    assert.ok(cambios.some(c => !seleccion.has(c.id)));
+    if (ids.length === 1) assert.equal(cambios.length, 35);
+  }
+});
+
+test('centro: la prevision respeta etiquetas oficiales, conflictos y operaciones sin efecto', () => {
+  const a = cargar();
+  const tipo = 'mixta-ambos';
+  const p = a.cambiarNumeracion(conVip(a), 'oficial');
+  a.generarPlano(tipo, p);
+  const prever = (id, zona) => a.preverNumeracionDeZona(tipo, p, a.butacasVisibles(), new Set([id]), zona);
+  assert.deepEqual(prever('luneta-A2','zona1'), {cambios:[]});
+  assert.match(prever('M1-N1','zona1').motivo, /dividida/);
+  assert.match(prever('luneta-A2','general').motivo, /etiqueta/);
+  assert.deepEqual(a.preverNumeracionDeZona('sin-generar', p, a.butacasVisibles(), new Set(['luneta-A2']), 'luneta'), {cambios:[]});
+  assert.deepEqual(prever('luneta-B5','zona1'), {cambios:[]});
+});
+
 test('revision visual: agrupa por piso y zona, conserva el orden y confirma exclusivamente lo revisado', () => {
   const a = cargar();
   const p = conVip(a);
