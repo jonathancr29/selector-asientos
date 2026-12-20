@@ -242,13 +242,14 @@ test('interfaz: guardado, recarga, importacion, grupo, teclado y accesibilidad',
         document.querySelector('#exportar-lugares').click();
       })()`);
       assert.match(await protocolo.evaluar('document.querySelector("#estado").textContent'), /confirma la zona física/);
-      await protocolo.evaluar(`(() => {
-        window.confirm = () => true;
-        document.querySelector('#confirmar-zonas-fisicas').click();
-      })()`);
+      await protocolo.evaluar('document.querySelector("#confirmar-zonas-fisicas").click()');
+      assert.deepEqual(await protocolo.evaluar('[...lugaresEditor]'), ['luneta-A3']);
+      assert.equal(await protocolo.evaluar('!!planoEditable().zonasFisicasConfirmadas?.["luneta-A3"]'), false);
+      await protocolo.evaluar('document.querySelector("#aceptar-revision").click(); document.querySelector("#modo-diseno").click()');
       assert.equal(await protocolo.evaluar('planos[tipoActual].zonasFisicasConfirmadas["luneta-A3"]'), 'general');
       await protocolo.evaluar('document.querySelector("#exportar-lugares").click()');
       assert.match(await protocolo.evaluar('document.querySelector("#estado").textContent'), /Catálogo de \d+ lugares validado/);
+      await protocolo.evaluar('window.confirm = () => true');
     });
 
     await t.test('dos mesas numero 1 de zonas distintas no se mezclan en el resumen', async () => {
@@ -1448,6 +1449,97 @@ test('interfaz: guardado, recarga, importacion, grupo, teclado y accesibilidad',
       await abrirArchivo(documento);
       assert.match(await protocolo.evaluar('controlZona("estado").textContent'), /otro recinto o revisión/);
       assert.deepEqual(await lugar(), ['general', 'vip']);
+    });
+
+    await t.test('vistas: capas, realce, encuadre, numeros y teclado conservan las selecciones', async () => {
+      await abrirEditor();
+      const original = await protocolo.evaluar('fotoDelPlano().firma');
+      await protocolo.evaluar(`
+        window.__butacaVista = porId.get('luneta-A1').nodo;
+        document.querySelector('#zonas-origen [data-zona=luneta]').click();
+      `);
+      assert.equal(await protocolo.evaluar('svg.classList.contains("realzando") && document.querySelectorAll("#realce-editor path").length > 1'), true);
+      await protocolo.evaluar('controlZona("enfocar-lugares").click()');
+      assert.equal(await protocolo.evaluar('vista.w < vistaInicial.w'), true);
+      await protocolo.evaluar('controlZona("ajustar-editor").click()');
+      assert.deepEqual(await protocolo.evaluar('[vista.w === vistaInicial.w, lugaresEditor.size, controlZona("realce-editor").childElementCount]'), [true, 36, 0]);
+      await protocolo.evaluar('controlZona("capa-estructura").click(); controlZona("numeros-editor").click()');
+      assert.match(await protocolo.evaluar('controlZona("leyenda-vista").textContent'), /Filas · 60.*Mesas · 24/);
+      assert.equal(await protocolo.evaluar('document.querySelectorAll(".numero-butaca").length'), 84);
+      assert.equal(await protocolo.evaluar('porId.get("luneta-A1").nodo === __butacaVista'), true);
+      await protocolo.evaluar('controlZona("capa-disponibilidad").click()');
+      assert.match(await protocolo.evaluar('controlZona("leyenda-vista").textContent'), /Libres · 74.*Ocupados · 8.*Bloqueados · 2.*Estado local/);
+      await protocolo.evaluar('controlZona("capa-boletos").click()');
+      assert.equal(await protocolo.evaluar('document.querySelectorAll(".butaca.sin-boleto").length'), 74);
+      await protocolo.evaluar('controlZona("capa-validacion").click()');
+      assert.match(await protocolo.evaluar('controlZona("resumen-revision").textContent'), /Sin avisos/);
+      assert.deepEqual(await protocolo.evaluar('[lugaresEditor.size, [...elegidas], historiales[tipoActual].puedeDeshacer()]'), [36, ['luneta-A1'], false]);
+      assert.equal(await protocolo.evaluar('fotoDelPlano().firma'), original);
+      await protocolo.evaluar('controlZona("capa-disponibilidad").click(); controlZona("leyenda-vista").children[1].click()');
+      assert.equal(await protocolo.evaluar('lugaresEditor.size === 8 && [...lugaresEditor].every(id => porId.get(id).estado === "ocupada")'), true);
+      await protocolo.evaluar('controlZona("numeros-editor").click(); __butacaVista.focus()');
+      await protocolo.tecla('ArrowRight', 'ArrowRight', 39);
+      assert.match(await protocolo.evaluar('tooltip.hidden ? "" : tooltip.textContent'), /Luneta.*butaca 2.*libre/);
+      await protocolo.evaluar('controlZona("modo-diseno").click()');
+      assert.deepEqual(await protocolo.evaluar('[revisionEditor, numerosEditor, controlZona("realce-editor").childElementCount, document.querySelectorAll(".numero-butaca").length]'), [null, null, 0, 0]);
+      assert.equal(await protocolo.evaluar('controlZona("leyenda-vista").hidden && !controlZona("leyenda-vista").childElementCount'), true);
+      await protocolo.evaluar('controlZona("vista-editor").click()');
+      assert.equal(await protocolo.evaluar('controlZona("leyenda-vista").getClientRects().length'), 0);
+    });
+
+    await t.test('validacion: revisa por nivel y zona con confirmacion expresa, cancelacion e historial', async () => {
+      await abrirEditor();
+      await protocolo.evaluar(`
+        controlZona('modo-diseno').click();
+        for (const id of ['luneta-A1', 'luneta-A2', 'luneta-A3']) {
+          planos[tipoActual] = asignarZonaAsiento(planoEditable(), id, id === 'luneta-A3' ? 'mesas' : 'general', 'luneta');
+        }
+        regenerar('');
+        controlZona('nombre-nivel').value = 'Galería';
+        controlZona('agregar-nivel').click();
+        controlZona('modo-zonas').click();
+        controlZona('capa-validacion').click();
+      `);
+      assert.deepEqual(await protocolo.evaluar('[salaActual.nivel, revisionEditor.lotes.length, lugaresEditor.size]'), ['n2', 2, 0]);
+      await protocolo.evaluar('controlZona("siguiente-revision").click()');
+      assert.deepEqual(await protocolo.evaluar('[salaActual.nivel, [...lugaresEditor], controlZona("aceptar-revision").hidden]'), ['n1', ['luneta-A1', 'luneta-A2'], false]);
+      assert.equal(await protocolo.evaluar('document.querySelectorAll(".butaca.con-aviso").length'), 3);
+      await protocolo.evaluar('controlZona("limpiar-lugares").click()');
+      assert.equal(await protocolo.evaluar('controlZona("detalle-revision").hidden'), true);
+      await protocolo.evaluar('controlZona("siguiente-revision").click(); controlZona("siguiente-revision").click()');
+      assert.deepEqual(await protocolo.evaluar('[...lugaresEditor]'), ['luneta-A3']);
+      await protocolo.evaluar('controlZona("aceptar-revision").click()');
+      const confirmadas = () => protocolo.evaluar('planoEditable().zonasFisicasConfirmadas || {}');
+      assert.deepEqual(await confirmadas(), { 'luneta-A3': 'mesas' });
+      assert.equal(await protocolo.evaluar('revisionEditor.avisos.size'), 2);
+      await protocolo.evaluar('controlZona("deshacer").click()');
+      assert.deepEqual(await confirmadas(), {});
+      assert.equal(await protocolo.evaluar('revisionEditor.avisos.size'), 3);
+      await protocolo.evaluar('controlZona("rehacer").click(); controlZona("siguiente-revision").click(); controlZona("aceptar-revision").click()');
+      assert.equal(await protocolo.evaluar('revisionEditor.avisos.size'), 0);
+      assert.deepEqual(await protocolo.evaluar('[...elegidas]'), ['luneta-A1']);
+    });
+
+    await t.test('validacion: destaca una mesa dividida y corrige un nombre provisional en vista estrecha', async () => {
+      await abrirEditor();
+      await protocolo.evaluar(`
+        planos[tipoActual] = cambiarZonaDePiezas(agregarZona(planoEditable()), ['M1'], 'zona1');
+        planos[tipoActual] = asignarZonaAsiento(planoEditable(), 'M3-N1', 'luneta', 'mesas');
+        regenerar('');
+        controlZona('capa-validacion').click();
+        revisarLote(revisionEditor.lotes.find(l => l.tipo === 'mixta'));
+      `);
+      assert.equal(await protocolo.evaluar('lugaresEditor.size === 4 && [...lugaresEditor].every(id => porId.get(id).grupo.id === "M3")'), true);
+      assert.equal(await protocolo.evaluar('controlZona("aceptar-revision").hidden'), true);
+      await protocolo.enviar('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 1, mobile: true });
+      await protocolo.evaluar('controlZona("lotes-revision").firstElementChild.click()');
+      assert.equal(await protocolo.evaluar('document.documentElement.scrollWidth <= innerWidth && !controlZona("renombrar-revision").hidden'), true);
+      await protocolo.evaluar(`
+        controlZona('renombrar-revision').click();
+        controlZona('nombre-zona-editor').value = 'Frente';
+        controlZona('aceptar-zona-editor').click();
+      `);
+      assert.deepEqual(await protocolo.evaluar('[zonas.zona1.nombre, revisionEditor.lotes.some(l => l.tipo === "provisional"), revisionEditor.lotes.some(l => l.tipo === "mixta")]'), ['Frente', false, true]);
     });
 
     assert.deepEqual(protocolo.excepciones, [], 'errores JavaScript en el navegador');

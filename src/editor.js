@@ -773,7 +773,7 @@ let conTooltip = null;
 
 function mostrarTooltip(elemento) {
   conTooltip = elemento;
-  tooltip.textContent = elemento.dataset.tooltip;
+  tooltip.textContent = elemento.dataset.tooltip || elemento.getAttribute('aria-label');
   tooltip.hidden = false;
   const r = elemento.getBoundingClientRect();
   const t = tooltip.getBoundingClientRect();
@@ -784,22 +784,22 @@ function mostrarTooltip(elemento) {
     y = r.bottom + 6;
   }
   tooltip.style.left = Math.round(x) + 'px';
-  tooltip.style.top = Math.round(Math.max(4, y)) + 'px';
+  tooltip.style.top = Math.round(Math.max(4, Math.min(y, innerHeight - t.height - 4))) + 'px';
 }
 function ocultarTooltip() {
   conTooltip = null;
   tooltip.hidden = true;
 }
 document.addEventListener('pointermove', (e) => {
-  if (e.pointerType === 'touch') return;
+  if (e.pointerType === 'touch' || e.buttons) return;
   const debajo = document.elementFromPoint(e.clientX, e.clientY);
-  const elemento = debajo && debajo.closest('[data-tooltip]');
+  const elemento = debajo && debajo.closest('[data-tooltip], .en-zonas .butaca');
   if (elemento === conTooltip) return;
   if (elemento) mostrarTooltip(elemento);
   else ocultarTooltip();
 });
 document.addEventListener('focusin', (e) => {
-  const elemento = e.target.closest('[data-tooltip]');
+  const elemento = e.target.closest('[data-tooltip], .en-zonas .butaca');
   if (elemento && e.target.matches(':focus-visible')) mostrarTooltip(elemento);
   else ocultarTooltip();
 });

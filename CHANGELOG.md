@@ -4,9 +4,23 @@ Cambios notables del proyecto, del más reciente al más antiguo. El formato sig
 [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/). El proyecto aún no usa números de
 versión: cada entrada se identifica por fecha y pull request.
 
-## Sin publicar — Asignación de tipos de boleto por evento
+## Sin publicar — Capas y validación visual del recinto
 
-Rama `claude/asignar-tipos-boleto`.
+Rama `claude/validacion-zonas`.
+
+- **Zonas y lugares** incorpora vistas de estructura, disponibilidad local y validación.
+  Las leyendas permiten seleccionar por categoría. La selección se puede realzar y encuadrar,
+  mostrar números temporalmente y consultar cada lugar con el cursor o el teclado.
+- El panel de validación comparte las reglas de zonas y etiquetas con la exportación,
+  localiza problemas en todos los niveles y permite editar nombres y confirmar ubicaciones
+  por grupo. Sustituye las preguntas de veinte en veinte por una revisión en el plano.
+- La capa de boletos distingue los lugares pendientes mediante una trama. El formato de
+  los mapas, los borradores comerciales y las solicitudes de compra se conserva.
+
+## 2026-12-19 — PR #72: Asignación de tipos de boleto por evento
+
+[PR #72](https://github.com/jonathancr29/selector-asientos/pull/72), fusionado en `main` con el
+commit `ee54ba8`.
 
 - El inspector de **Zonas y lugares** permite asignar, reemplazar y quitar boletos por
   lugar. Muestra el impacto, el subtotal en MXN y los lugares libres pendientes del nivel.

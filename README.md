@@ -236,6 +236,36 @@ En **Diseño del recinto** sigue disponible el pincel de asignación directa. El
 zona de una banda define la herencia de los lugares nuevos. Para cambiar los existentes,
 pulsa **Seleccionar lugares** en la banda y revisa el destino en **Zonas y lugares**.
 
+### Explorar el plano y revisar problemas
+
+En **Zonas y lugares** cambia de capa encima del plano. Las cinco vistas conservan tu
+selección. Los botones de las leyendas de estructura, disponibilidad y validación seleccionan
+todos los lugares de esa categoría en el piso visible.
+
+| Capa | Qué muestra |
+|---|---|
+| Zonas | El color de cada zona física. Elige una a la izquierda para resaltar su contorno. |
+| Estructura | Filas, lugares de sectores, mesas y palcos. Los grupos tienen prioridad sobre el sector. |
+| Boletos | Categorías del borrador de evento. Los lugares libres sin boleto llevan una trama gris. |
+| Disponibilidad | Libres, ocupados y bloqueados según el plano local. Las plantillas incluyen ocupaciones de ejemplo. |
+| Validación | Avisos sobre las zonas y etiquetas del catálogo. Si coinciden varios avisos, el conflicto tiene prioridad sobre la confirmación pendiente. |
+
+Pulsa **Encuadrar** para acercarte a la selección o **Ajustar a la sala** para recuperar el
+plano completo. Pasa el cursor o mueve el foco con las flechas para consultar un lugar.
+**123** alterna los números temporalmente. La presentación que se guarda por nivel se sigue
+eligiendo en **Diseño del recinto**.
+
+En **Validación**, el panel izquierdo reúne los avisos de todos los niveles. Cuenta una
+sola vez cada lugar afectado, aunque esté en varios grupos de revisión. Los utilizables son
+los lugares sin bloqueo físico. Elige un aviso o pulsa **Revisar siguiente** para ir al
+nivel y encuadrar los lugares. Puedes corregir un nombre provisional o repetido, localizar
+una mesa dividida entre zonas o revisar etiquetas oficiales en **Diseño del recinto**.
+
+Para asignaciones antiguas, comprueba la ubicación y pulsa **Confirmar zona física** solo
+si todos los lugares del grupo pertenecen a esa zona. El cambio se limita al grupo indicado
+y se puede deshacer en un paso. Cambiar la selección cancela la revisión en curso. La
+exportación y la congelación siguen comprobando el mapa completo.
+
 ### Asignar tipos de boleto
 
 1. Guarda el mapa con un nombre para poder reabrir la misma revisión. En **Zonas y lugares**,
@@ -879,7 +909,8 @@ coordenadas y bloqueo, sin tarifas ni antecedentes comerciales. El ID no cambia 
 La validación exige un nombre definitivo para cada zona con lugares, etiquetas únicas y que todos
 los lugares de una mesa estén en la misma zona física. Una zona llamada *Zona* o *Zona 2* es
 provisional. Los mapas viejos se siguen abriendo; si tienen `zonasDeAsiento`, antes de exportar el
-catálogo hay que revisar esas asignaciones con *Revisar zonas físicas asignadas*. La confirmación
+catálogo hay que revisar esas asignaciones con *Revisar zonas físicas asignadas*. Este botón
+abre **Validación** y encuadra el primer grupo pendiente. La confirmación
 se guarda como `zonasFisicasConfirmadas`, asociada al ID y al valor de zona; cambiar la zona vuelve
 a exigir revisión. El catálogo físico es versión 5, incluye ubicación completa, revisión e IDs retirados, y Sin Taquilla decidirá categoría, importe y modalidad al configurar
 el evento. Aún no publica el mapa ni conecta la venta.

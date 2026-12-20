@@ -3,7 +3,6 @@ const boletosPorPlano = new WeakMap();
 const cestaPrueba = new Set();
 let borradorBoletos = null;
 let editandoBoletos = false;
-let capaBoletos = false;
 let probandoBoletos = false;
 
 function ejemploBoletos(revision) {
@@ -31,7 +30,7 @@ function prepararBoletos(activo) {
   if (!activo) {
     if (!borradorBoletos) return;
     borradorBoletos = null;
-    editandoBoletos = capaBoletos = probandoBoletos = false;
+    editandoBoletos = probandoBoletos = false;
     cestaPrueba.clear();
   } else {
     const revision = planoEditable().revisionFisica;
@@ -53,10 +52,8 @@ function actualizarControlesBoletos() {
   controlZona('panel-boletos').hidden = !editandoBoletos;
   controlZona('volver-boletos').hidden = !probandoBoletos;
   controlZona('compra-prueba').hidden = !probandoBoletos;
-  controlZona('capa-zonas').setAttribute('aria-pressed', String(!capaBoletos));
-  controlZona('capa-boletos').setAttribute('aria-pressed', String(capaBoletos));
-  controlZona('leyenda-boletos').hidden = !(capaBoletos || probandoBoletos);
-  controlZona('cobertura-boletos').hidden = !(editandoBoletos || capaBoletos);
+  controlZona('leyenda-boletos').hidden = !vistaDeBoletos();
+  controlZona('cobertura-boletos').hidden = !(editandoBoletos || vistaDeBoletos());
   actualizarEstadoEdicion();
 }
 
@@ -131,26 +128,24 @@ function actualizarInspectorBoletos() {
   controlZona('quitar-boleto').disabled = !cantidad || (actuales.size === 1 && !actual);
 }
 
-function mostrarCapaBoletos(valor, cambios) {
-  const alternando = capaBoletos !== valor;
-  capaBoletos = valor;
-  actualizarControlesBoletos();
-  if (alternando) reencuadrar(true);
-  if (alternando || !cambios) dibujarButacas();
-  else for (const id of cambios) {
+function actualizarCapaBoletos(cambios) {
+  if (capaEditor !== 'boletos' || !cambios) return cambiarCapaEditor('boletos');
+  for (const id of cambios) {
     const b = porId.get(id);
     const tipo = boletoDeLugar(b);
     b.nodo.style.setProperty('--zona', colorBoleto(tipo));
+    b.nodo.classList.toggle('sin-boleto', !tipo);
     b.nodo.setAttribute('aria-label', etiquetaDe(b) + etiquetaBoleto(tipo));
     b.nodo._apariencia = null;
   }
+  actualizarEstadoEdicion();
 }
 
 const etiquetaBoleto = tipo => tipo ? ', ' + tipo.nombre + ', ' + dinero(tipo.precioCentavos) : ', sin boleto';
 
 function editarAsignaciones(valor) {
   editandoBoletos = valor;
-  mostrarCapaBoletos(valor);
+  cambiarCapaEditor(valor ? 'boletos' : 'zonas');
   actualizarInspectorZonas();
 }
 
@@ -160,7 +155,7 @@ function aplicarBoletos(destino) {
   if (!resultado.asignaciones) return;
   borradorBoletos.asignaciones = resultado.asignaciones;
   borradorBoletos.historial.registrar({ firma: JSON.stringify([...resultado.asignaciones]) });
-  mostrarCapaBoletos(true, resultado.cambios);
+  actualizarCapaBoletos(resultado.cambios);
   actualizarCobertura();
   actualizarInspectorBoletos();
   anunciar(destino ? plural(resultado.cambios.length, 'boleto asignado', 'boletos asignados') + ' · ' +
@@ -171,14 +166,12 @@ function restaurarBoletos(accion) {
   const estado = borradorBoletos.historial[accion]();
   if (!estado) return;
   borradorBoletos.asignaciones = new Map(JSON.parse(estado.firma));
-  mostrarCapaBoletos(true);
+  actualizarCapaBoletos();
   actualizarCobertura();
   actualizarInspectorBoletos();
   anunciar(accion === 'deshacer' ? 'Asignación deshecha.' : 'Asignación rehecha.');
 }
 
-controlZona('capa-boletos').onclick = () => mostrarCapaBoletos(true);
-controlZona('capa-zonas').onclick = () => mostrarCapaBoletos(false);
 controlZona('editar-boletos').onclick = () => editarAsignaciones(true);
 controlZona('editar-zonas').onclick = () => editarAsignaciones(false);
 controlZona('asignar-boleto').onclick = () => aplicarBoletos(borradorBoletos.destino);
@@ -191,6 +184,7 @@ function alternarPruebaBoletos(valor) {
   cestaPrueba.clear();
   probandoBoletos = valor;
   actualizarControlesBoletos();
+  actualizarVistaEditor();
   dibujarButacas();
   reencuadrar(true);
   if (valor) {

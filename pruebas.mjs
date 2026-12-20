@@ -3633,6 +3633,73 @@ test('las mesas visibles empiezan en 1 por zona sin cambiar los ids internos', (
   assert.equal(api.muebles.find((m) => m.mesa === 'M3').numero, '2');
 });
 
+test('revision visual: agrupa por piso y zona, conserva el orden y confirma exclusivamente lo revisado', () => {
+  const a = cargar();
+  const p = conVip(a);
+  p.niveles = [{ id: 'n1' }, { id: 'n2' }];
+  p.zonasDeAsiento = { A: 'zona1', B: 'zona1', C: 'general', D: 'zona1', E: 'zona1' };
+  p.zonasFisicasConfirmadas = { E: 'zona1' };
+  const lista = Object.entries(p.zonasDeAsiento).map(([id, zona]) => ({
+    id, zona, nivel: id === 'A' ? 'n2' : 'n1', fila: 'Z', numero: id,
+  }));
+  const original = JSON.stringify(p);
+  const r = a.revisionDeLugares(p, lista);
+  assert.deepEqual(r.lotes.map(l => [l.tipo, l.nivel, l.zona, [...l.ids]]), [
+    ['pendiente', 'n1', 'zona1', ['B', 'D']], ['pendiente', 'n1', 'general', ['C']], ['pendiente', 'n2', 'zona1', ['A']],
+  ]);
+  assert.equal(r.avisos.size, 4);
+  const lote = r.lotes[0];
+  const nuevo = a.confirmarZonasFisicas(p, lote);
+  assert.deepEqual(nuevo.zonasFisicasConfirmadas, { E: 'zona1', B: 'zona1', D: 'zona1' });
+  assert.deepEqual([...a.revisionDeLugares(nuevo, lista).avisos.keys()], ['A', 'C']);
+  assert.ok(a.confirmarZonasFisicas(nuevo, lote).motivo);
+  assert.ok(a.confirmarZonasFisicas({ ...p, revisionFisica: { estado: 'publicada' } }, lote).motivo);
+  assert.ok(a.confirmarZonasFisicas(p, { ...lote, ids: ['B', 'C'] }).motivo);
+  assert.ok(a.confirmarZonasFisicas(p, { ids: ['ausente'] }).motivo);
+  assert.ok(a.confirmarZonasFisicas({ ...p, zonasDeAsiento: { B: null } }, { ids: ['B'], zona: null }).motivo);
+  assert.equal(JSON.stringify(p), original);
+});
+
+test('revision visual: encuentra ambos extremos de los conflictos, etiquetas y zonas usadas', () => {
+  const a = cargar();
+  const p = {
+    zonas: [{ id: 'a', nombre: 'Zona 4' }, { id: 'b', nombre: 'SOL   sur' }, { id: 'c', nombre: 'Sol Sur' },
+      { id: 'd', nombre: 'Zona' }, { id: 'e', nombre: '' }],
+    modoNumeracion: 'oficial', zonasDeAsiento: { A: 'a' },
+    identidadFisica: { A: { id: 'A' }, B: { id: 'B', numero: '2' }, C: { id: 'C', grupoId: 'P1' } },
+  };
+  const grupo = { id: 'M1', nombre: 'Mesa 1' };
+  const lista = ['a', 'b', 'c', 'c', 'c', 'e'].map((zona, i) => ({
+    id: 'ABCDEF'[i], nivel: 'n1', zona, fila: '1', numero: i < 2 ? i + 1 : 1, ...(i < 2 ? { grupo, numeroMesa: 1 } : {}),
+  }));
+  const problemas = a.problemasDeCatalogo(p, lista);
+  assert.deepEqual(problemas.map(x => [x.tipo, x.ids]), [
+    ['provisional', ['A']], ['nombre', ['B', 'C', 'D', 'E']], ['pendiente', ['A']], ['incompleta', ['A']],
+    ['mixta', ['A', 'B']], ['repetida', ['C', 'D']], ['repetida', ['D', 'E']], ['sinNombre', ['F']],
+  ]);
+  const { lotes, avisos } = a.revisionDeLugares(p, lista);
+  assert.equal(avisos.size, 6);
+  assert.deepEqual([...avisos.get('A')], ['provisional', 'pendiente', 'incompleta', 'mixta']);
+  assert.deepEqual([...lotes.find(l => l.tipo === 'repetida').ids], ['C', 'D', 'E']);
+  const mixta = lotes.find(l => l.tipo === 'mixta');
+  assert.deepEqual([mixta.nombre, mixta.zona, ...mixta.ids], ['Mesa 1', null, 'A', 'B']);
+  assert.equal(a.revisionDeLugares({ ...p, modoNumeracion: 'automatica' }, lista).lotes.some(l => l.tipo === 'incompleta'), false);
+});
+
+test('revision visual: coincide con la exportacion sin regenerar ni alterar la escena', () => {
+  const a = cargar();
+  const { plano } = planoDe(a, 'mixta-ambos');
+  assert.deepEqual(a.problemasDeCatalogo(plano, a.butacas), []);
+  const pintado = a.asignarZonaAsiento(plano, 'M1-N1', 'luneta', 'mesas');
+  a.generarPlano('mixta-ambos', pintado);
+  const primero = a.butacas[0];
+  const errores = a.problemasDeCatalogo(pintado, a.butacas).map(p => p.mensaje);
+  assert.equal(a.butacas[0], primero);
+  assert.equal(errores[0], 'confirma la zona física de M1-N1 (Luneta)');
+  assert.equal(errores[1], 'la mesa M1 tiene lugares en varias zonas físicas');
+  assert.deepEqual(errores, a.exportarLugaresDeMapa(a.mapaDesdePlano('Sala', pintado, null)).errores);
+});
+
 test('el catalogo exige zona fisica confirmada y exporta identidades y etiquetas unicas', () => {
   const api = cargar();
   const pintado = api.asignarZonaAsiento(conVip(api), 'luneta-A3', 'zona1', 'luneta');

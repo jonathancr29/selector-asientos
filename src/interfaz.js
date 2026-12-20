@@ -123,7 +123,10 @@ document.getElementById('cantidad-general').addEventListener('change', (e) => {
 });
 
 function encuadrarZona() {
-  const lista = lugaresDeZonaVisible();
+  encuadrarLugares(lugaresDeZonaVisible());
+}
+
+function encuadrarLugares(lista) {
   if (!lista.length) return;
   const caja = svg.getBoundingClientRect();
   if (!caja.width || !caja.height) return;

@@ -3090,8 +3090,90 @@ function validarMapaBase(dato) {
 
 // Confirma expresamente que las zonas pintadas son ubicaciones fisicas. Los mapas
 // antiguos no traen esta evidencia: pudieron usar la misma accion solo para precio.
-function confirmarZonasFisicas(plano) {
-  return { ...copiarPlano(plano), zonasFisicasConfirmadas: { ...(plano.zonasDeAsiento || {}) } };
+function confirmarZonasFisicas(plano, lote = null) {
+  if (plano.revisionFisica?.estado === 'publicada') return { motivo: 'Crea una revisión en borrador.' };
+  const asignadas = plano.zonasDeAsiento || {};
+  if (!lote) return { ...copiarPlano(plano), zonasFisicasConfirmadas: { ...asignadas } };
+  const confirmadas = { ...plano.zonasFisicasConfirmadas };
+  for (const id of lote.ids) {
+    if (!asignadas[id] || asignadas[id] !== lote.zona || confirmadas[id] === lote.zona) {
+      return { motivo: 'Las asignaciones cambiaron. Vuelve a revisar el grupo.' };
+    }
+    confirmadas[id] = lote.zona;
+  }
+  return { ...copiarPlano(plano), zonasFisicasConfirmadas: confirmadas };
+}
+
+// El editor necesita los IDs para navegar. El catalogo conserva los mensajes y su orden.
+function problemasDeCatalogo(mapa, lista) {
+  const problemas = [];
+  const avisar = (tipo, ids, mensaje) => problemas.push({ tipo, ids, mensaje });
+  const usados = new Map();
+  const porZona = new Map();
+  const porGrupo = new Map();
+  for (const b of lista) {
+    if (!porZona.has(b.zona)) porZona.set(b.zona, []);
+    porZona.get(b.zona).push(b.id);
+    if (b.grupo) {
+      if (!porGrupo.has(b.grupo.id)) porGrupo.set(b.grupo.id, []);
+      porGrupo.get(b.grupo.id).push(b);
+    }
+  }
+  const normalizar = (s) => s.normalize('NFKC').trim().replace(/\s+/g, ' ').toLocaleUpperCase('es');
+  const nombres = new Map();
+  const indice = new Map(mapa.zonas.map(z => [z.id, z]));
+  for (const z of mapa.zonas.filter((z) => porZona.has(z.id))) {
+    const nombre = normalizar(z.nombre);
+    if (/^ZONA(?: \d+)?$/.test(nombre)) avisar('provisional', porZona.get(z.id), 'la zona ' + z.id + ' necesita un nombre definitivo');
+    if (nombres.has(nombre)) avisar('nombre', [...porZona.get(nombres.get(nombre)), ...porZona.get(z.id)], 'nombre de zona repetido: ' + z.nombre);
+    nombres.set(nombre, z.id);
+  }
+  for (const [id, zona] of Object.entries(mapa.zonasDeAsiento || {})) {
+    if (mapa.zonasFisicasConfirmadas?.[id] !== zona) {
+      avisar('pendiente', [id], 'confirma la zona física de ' + id + ' (' + indice.get(zona)?.nombre + ')');
+    }
+  }
+  if (mapa.modoNumeracion === 'oficial') for (const f of Object.values(mapa.identidadFisica)) {
+    if (!f.numero && !f.grupoId) avisar('incompleta', [f.id], 'asigna una etiqueta oficial al lugar nuevo ' + f.id);
+  }
+  for (const [id, grupo] of porGrupo) if (grupo.some(b => b.zona !== grupo[0].zona)) {
+    avisar('mixta', grupo.map(b => b.id), 'la mesa ' + id + ' tiene lugares en varias zonas físicas');
+  }
+  for (const b of lista) {
+    const zona = indice.get(b.zona);
+    if (!zona || !normalizar(zona.nombre)) {
+      avisar('sinNombre', [b.id], 'el lugar ' + b.id + ' no tiene zona física con nombre');
+      continue;
+    }
+    const palco = b.grupo?.tipo === 'palco';
+    const mesa = Boolean(b.grupo) && !palco;
+    const clave = claveEtiquetaFisica({ nivel: b.nivel, zona: b.zona, numero: b.numero,
+      sectorId: b.sectorFisico?.id, filaId: b.filaFisica?.id, ...(palco ? { grupoId: b.grupo.id, numeroGrupo: b.numero } : mesa ? { mesa: b.numeroMesa } : { fila: b.fila }) });
+    if (usados.has(clave)) avisar('repetida', [usados.get(clave), b.id], 'etiqueta repetida: ' + usados.get(clave) + ' y ' + b.id);
+    usados.set(clave, b.id);
+  }
+  return problemas;
+}
+
+// Un lote por nivel y zona. Las mesas se revisan enteras, incluso si cruzan zonas.
+function revisionDeLugares(plano, lista) {
+  const porLugar = new Map(lista.map(b => [b.id, b]));
+  const lotes = new Map();
+  const avisos = new Map();
+  for (const { tipo, ids } of problemasDeCatalogo(plano, lista)) for (const id of ids) {
+    const b = porLugar.get(id);
+    if (!b) continue;
+    const grupo = tipo === 'mixta' ? b.grupo.id : null;
+    const clave = JSON.stringify([tipo, b.nivel, grupo || b.zona]);
+    if (!lotes.has(clave)) lotes.set(clave, { clave, tipo, nivel: b.nivel, zona: grupo ? null : b.zona,
+      nombre: grupo ? b.grupo.nombre : null, ids: new Set() });
+    lotes.get(clave).ids.add(id);
+    if (!avisos.has(id)) avisos.set(id, new Set());
+    avisos.get(id).add(tipo);
+  }
+  // El nivel visible se genera al final. Cambiar de piso no debe alterar el orden de revision.
+  const orden = new Map(nivelesDe(plano).map((n, i) => [n.id, i]));
+  return { lotes: [...lotes.values()].sort((a, b) => orden.get(a.nivel) - orden.get(b.nivel)), avisos };
 }
 
 // Catalogo de un borrador apto para publicar. El evento, la revision, la tarifa y
@@ -3100,46 +3182,13 @@ function exportarLugaresDeMapa(dato) {
   const validacion = validarMapa(dato);
   if (validacion.errores) return { errores: validacion.errores };
   const mapa = validacion.mapa;
-  const errores = [];
-  const usados = new Map();
-  const zonasConLugares = new Set(butacas.map((b) => b.zona));
-  const normalizar = (s) => s.normalize('NFKC').trim().replace(/\s+/g, ' ').toLocaleUpperCase('es');
-  const nombres = new Set();
-  for (const z of mapa.zonas.filter((z) => zonasConLugares.has(z.id))) {
-    const nombre = normalizar(z.nombre);
-    if (/^ZONA(?: \d+)?$/.test(nombre)) errores.push('la zona ' + z.id + ' necesita un nombre definitivo');
-    if (nombres.has(nombre)) errores.push('nombre de zona repetido: ' + z.nombre);
-    nombres.add(nombre);
-  }
-  for (const [id, zona] of Object.entries(mapa.zonasDeAsiento)) {
-    if (mapa.zonasFisicasConfirmadas[id] !== zona) {
-      errores.push('confirma la zona física de ' + id + ' (' + zonas[zona].nombre + ')');
-    }
-  }
-  if (mapa.modoNumeracion === 'oficial') for (const f of Object.values(mapa.identidadFisica)) {
-    if (!f.numero && !f.grupoId) errores.push('asigna una etiqueta oficial al lugar nuevo ' + f.id);
-  }
-  const zonasPorMesa = new Map();
-  for (const b of butacas) if (b.grupo) {
-    if (!zonasPorMesa.has(b.grupo.id)) zonasPorMesa.set(b.grupo.id, new Set());
-    zonasPorMesa.get(b.grupo.id).add(b.zona);
-  }
-  for (const [id, lista] of zonasPorMesa) if (lista.size > 1) {
-    errores.push('la mesa ' + id + ' tiene lugares en varias zonas físicas');
-  }
+  const errores = problemasDeCatalogo(mapa, butacas).map(p => p.mensaje);
+  if (errores.length) return { errores };
   const lugares = [];
   for (const b of butacas) {
     const zona = zonas[b.zona];
-    if (!zona || !normalizar(zona.nombre)) {
-      errores.push('el lugar ' + b.id + ' no tiene zona física con nombre');
-      continue;
-    }
     const palco = b.grupo?.tipo === 'palco';
     const mesa = Boolean(b.grupo) && !palco;
-    const clave = claveEtiquetaFisica({ nivel: b.nivel, zona: b.zona, numero: b.numero,
-      sectorId: b.sectorFisico?.id, filaId: b.filaFisica?.id, ...(palco ? { grupoId: b.grupo.id, numeroGrupo: b.numero } : mesa ? { mesa: b.numeroMesa } : { fila: b.fila }) });
-    if (usados.has(clave)) errores.push('etiqueta repetida: ' + usados.get(clave) + ' y ' + b.id);
-    usados.set(clave, b.id);
     lugares.push({
       local_place_id: b.id,
       level: { id: b.nivel, name: b.nombreNivel },
@@ -3159,7 +3208,6 @@ function exportarLugaresDeMapa(dato) {
       x: b.x, y: b.y, orientation: b.mira, blocked: b.estado === 'bloqueada',
     });
   }
-  if (errores.length) return { errores };
   return { catalogo: {
     formato: 'selector-asientos/lugares', version: 5, mapa: mapa.nombre,
     revision: { ...mapa.revisionFisica }, modoNumeracion: mapa.modoNumeracion, idsRetirados: [...mapa.idsRetirados],
@@ -4825,7 +4873,7 @@ function ponerMarca(b) {
   const marca = nodo('use', { class: 'marca marca-' + cual, href: '#marca-' + cual,
     x: b.x * PASO + (PASO - GLIFO) / 2, y: b.y * PASO + (PASO - GLIFO) / 2,
     width: GLIFO, height: GLIFO });
-  if (b.siluetaAmplia || b.butacaNumerada) {
+  if (b.siluetaAmplia || b.butacaNumerada || numerosEnEditor()) {
     marca.setAttribute('x', b.x * PASO + PASO - 3);
     marca.setAttribute('y', b.y * PASO);
     marca.setAttribute('width', 3); marca.setAttribute('height', 3);
@@ -4860,8 +4908,8 @@ function dibujarButacas() {
   const trozo = anteriores.size ? null : document.createDocumentFragment();
   let siguiente = capaButacas.firstElementChild;
   butacasVisibles().forEach((b, indice) => {
-    const amplia = b.siluetaAmplia || b.butacaNumerada || b.accesoGeneral;
-    const numerada = b.butacaNumerada && !b.accesoGeneral;
+    const numerada = (seleccionando && !probandoBoletos ? numerosEditor ?? b.butacaNumerada : b.butacaNumerada) && !b.accesoGeneral;
+    const amplia = b.siluetaAmplia || b.butacaNumerada || b.accesoGeneral || numerada;
     const seleccionable = b.estado === 'libre';
     const elegida = probandoBoletos ? cestaPrueba.has(b.id) : seleccionando ? lugaresEditor.has(b.id)
       : modo === 'editor' && herramienta === 'fisica' ? seleccionFisica.has(b.id) : elegidas.has(b.id);
@@ -4870,10 +4918,11 @@ function dibujarButacas() {
     // palomita si ya es de esa zona. Las ocupadas no cambian de zona.
     const dePincel = pintando && b.zona === pincel;
     const marcada = bloqueando ? b.estado === 'bloqueada' : pintando ? dePincel : elegida;
-    const boleto = seleccionando && (capaBoletos || probandoBoletos) ? boletoDeLugar(b) : null;
+    const boleto = seleccionando && vistaDeBoletos() ? boletoDeLugar(b) : null;
+    const avisos = seleccionando && !probandoBoletos && revisionEditor?.avisos.get(b.id);
     const inactiva = probandoBoletos ? !boleto : b.accesoGeneral ? false : numerando ? false : bloqueando || pintando ? b.estado === 'ocupada' : !seleccionable;
     const g = anteriores.get(b.id) || nodo('g', { role: 'checkbox' });
-    if (seleccionando) g.style.setProperty('--zona', capaBoletos || probandoBoletos ? colorBoleto(boleto) : coloresEditor.get(b.zona));
+    if (seleccionando) g.style.setProperty('--zona', colorVistaEditor(b, boleto));
     else if (g.style.length) g.style.removeProperty('--zona');
     if (!anteriores.has(b.id)) {
       g.dataset.id = b.id;
@@ -4902,11 +4951,11 @@ function dibujarButacas() {
     } else numero?.remove();
     const pieza = b.grupo && b.grupo.tipo !== 'palco' ? b.grupo.id : b.bloque || b.suelta || '';
     const clase = 'butaca' + (amplia ? ' numerada' : '') + (b.accesoGeneral ? ' acceso-general' : '') + (seleccionable ? '' : ' ' + b.estado) +
+      (avisos ? ' con-aviso' : '') + (seleccionando && vistaDeBoletos() && seleccionable && !boleto ? ' sin-boleto' : '') +
       (modo === 'editor' && herramienta === 'fisica' && seleccionFisica.has(b.id) ? ' fisica-seleccionada' : '') +
       (elegida || dePincel ? ' elegida' : '') +
       (piezasActivas.has(pieza) && modo === 'editor' && !conButacas() ? ' de-pieza-activa' : '');
-    const etiqueta = etiquetaDe(b) + (seleccionando && (capaBoletos || probandoBoletos) && seleccionable
-      ? etiquetaBoleto(boleto) : '') + (bloqueando
+    const etiqueta = etiquetaDe(b) + (seleccionando ? descripcionVistaEditor(b, boleto, avisos) : '') + (bloqueando
       ? (b.estado === 'ocupada' ? ', ocupada' : ', bloquear')
       : pintando ? ', zona ' + zonas[b.zona].nombre + (b.estado === 'ocupada' ? ', ocupada' : '')
       : (b.accesoGeneral ? '' : b.motivoEvento ? ', ' + b.motivoEvento : seleccionable ? '' : ', ' + b.estado));
@@ -5132,7 +5181,10 @@ document.getElementById('cantidad-general').addEventListener('change', (e) => {
 });
 
 function encuadrarZona() {
-  const lista = lugaresDeZonaVisible();
+  encuadrarLugares(lugaresDeZonaVisible());
+}
+
+function encuadrarLugares(lista) {
   if (!lista.length) return;
   const caja = svg.getBoundingClientRect();
   if (!caja.width || !caja.height) return;
@@ -7038,7 +7090,7 @@ let conTooltip = null;
 
 function mostrarTooltip(elemento) {
   conTooltip = elemento;
-  tooltip.textContent = elemento.dataset.tooltip;
+  tooltip.textContent = elemento.dataset.tooltip || elemento.getAttribute('aria-label');
   tooltip.hidden = false;
   const r = elemento.getBoundingClientRect();
   const t = tooltip.getBoundingClientRect();
@@ -7049,22 +7101,22 @@ function mostrarTooltip(elemento) {
     y = r.bottom + 6;
   }
   tooltip.style.left = Math.round(x) + 'px';
-  tooltip.style.top = Math.round(Math.max(4, y)) + 'px';
+  tooltip.style.top = Math.round(Math.max(4, Math.min(y, innerHeight - t.height - 4))) + 'px';
 }
 function ocultarTooltip() {
   conTooltip = null;
   tooltip.hidden = true;
 }
 document.addEventListener('pointermove', (e) => {
-  if (e.pointerType === 'touch') return;
+  if (e.pointerType === 'touch' || e.buttons) return;
   const debajo = document.elementFromPoint(e.clientX, e.clientY);
-  const elemento = debajo && debajo.closest('[data-tooltip]');
+  const elemento = debajo && debajo.closest('[data-tooltip], .en-zonas .butaca');
   if (elemento === conTooltip) return;
   if (elemento) mostrarTooltip(elemento);
   else ocultarTooltip();
 });
 document.addEventListener('focusin', (e) => {
-  const elemento = e.target.closest('[data-tooltip]');
+  const elemento = e.target.closest('[data-tooltip], .en-zonas .butaca');
   if (elemento && e.target.matches(':focus-visible')) mostrarTooltip(elemento);
   else ocultarTooltip();
 });
@@ -7857,6 +7909,7 @@ let ultimoLugarEditor = null;
 let destinoEditor = '';
 
 function reiniciarLugares() {
+  limpiarRealceEditor();
   lugaresEditor.clear();
   botonesLugares.clear();
   filasEditor.clear();
@@ -7868,6 +7921,7 @@ function reiniciarLugares() {
 
 function prepararEditorZonas() {
   const activo = modo === 'editor' && herramienta === 'seleccion';
+  prepararVistaEditor(activo);
   prepararBoletos(activo);
   controlZona('app').classList.toggle('en-zonas', activo);
   controlZona('modo-diseno').setAttribute('aria-pressed', String(!activo));
@@ -7895,7 +7949,12 @@ controlZona('vista-editor').onclick = () => {
 };
 controlZona('menos-editor').onclick = () => controlZona('alejar').click();
 controlZona('mas-editor').onclick = () => controlZona('acercar').click();
-controlZona('ajustar-editor').onclick = () => controlZona('ajustar').click();
+controlZona('ajustar-editor').onclick = () => {
+  if (realceActivo && !probandoBoletos) anunciar('Plano completo. Se conserva la selección.');
+  realceActivo = false;
+  dibujarRealceEditor();
+  controlZona('ajustar').click();
+};
 controlZona('guardar-editor').onclick = () => {
   if (editandoBoletos) return descargarBoletos();
   controlZona('nombre-guardar').value = controlZona('nombre-mapa').value;
@@ -7917,6 +7976,7 @@ const claveFilaEditor = (b) => JSON.stringify([b.zona, b.sectorFisico?.id, b.fil
 
 function seleccionarLugares(lista, sumar = false, restar = false) {
   if (probandoBoletos) return;
+  quitarRealceEditor();
   limpiarArea();
   const siguientes = new Set(sumar || restar ? lugaresEditor : []);
   for (const b of lista) {
@@ -7984,7 +8044,10 @@ function botonLugares(lista, texto, etiqueta) {
   boton.textContent = texto;
   boton.disabled = !lista.length;
   boton.setAttribute('aria-label', etiqueta + ', ' + plural(lista.length, 'lugar', 'lugares'));
-  boton.onclick = (e) => seleccionarLugares(lista, e.ctrlKey || e.metaKey, e.altKey);
+  boton.onclick = (e) => {
+    seleccionarLugares(lista, e.ctrlKey || e.metaKey, e.altKey);
+    if (boton.dataset.zona) realzarLugares(false);
+  };
   botonesLugares.set(boton, lista);
   return boton;
 }
@@ -8056,6 +8119,7 @@ function dibujarEditorZonas() {
     secciones.get(clave).append(botonLugares(lista, b.fila, nombre + ', fila ' + b.fila));
   }
   dibujarPanelBoletos();
+  actualizarVistaEditor();
   actualizarInspectorZonas();
 }
 
@@ -8069,6 +8133,7 @@ function actualizarInspectorZonas() {
     : (nombres.size > 2 ? nombres.size + ' zonas' : [...nombres].join(', ')) +
       (filas.size ? ' · ' + (filas.size > 4 ? filas.size + ' filas' : (filas.size === 1 ? 'Fila ' : 'Filas ') + [...filas].join(', ')) : '');
   controlZona('limpiar-lugares').disabled = !n;
+  controlZona('enfocar-lugares').disabled = !n;
   controlZona('crear-desde-seleccion').disabled = !n;
   const grupo = porId.get(ultimoLugarEditor)?.grupo;
   controlZona('grupo-lugares').hidden = !grupo || lugaresPorGrupo.get(grupo.id).every(b => lugaresEditor.has(b.id));
@@ -8093,7 +8158,7 @@ function confirmarLugares(plano, zona) {
   const resultado = asignarZonaDeLugares(plano, butacasVisibles(), lugaresEditor, zona);
   if (resultado.motivo || !resultado.cambios.length) return resultado.motivo || 'No hay lugares que cambiar.';
   planos[tipoActual] = resultado.plano;
-  capaBoletos = false;
+  if (capaEditor !== 'validacion') capaEditor = 'zonas';
   destinoEditor = zona;
   regenerar(plural(resultado.cambios.length, 'lugar asignado', 'lugares asignados') + ' a «' +
     plano.zonas.find(z => z.id === zona).nombre + '».' + (resultado.ocupadas ? ' Sin mover por ocupación: ' + resultado.ocupadas + '.' : ''));
@@ -8184,7 +8249,6 @@ const boletosPorPlano = new WeakMap();
 const cestaPrueba = new Set();
 let borradorBoletos = null;
 let editandoBoletos = false;
-let capaBoletos = false;
 let probandoBoletos = false;
 
 function ejemploBoletos(revision) {
@@ -8212,7 +8276,7 @@ function prepararBoletos(activo) {
   if (!activo) {
     if (!borradorBoletos) return;
     borradorBoletos = null;
-    editandoBoletos = capaBoletos = probandoBoletos = false;
+    editandoBoletos = probandoBoletos = false;
     cestaPrueba.clear();
   } else {
     const revision = planoEditable().revisionFisica;
@@ -8234,10 +8298,8 @@ function actualizarControlesBoletos() {
   controlZona('panel-boletos').hidden = !editandoBoletos;
   controlZona('volver-boletos').hidden = !probandoBoletos;
   controlZona('compra-prueba').hidden = !probandoBoletos;
-  controlZona('capa-zonas').setAttribute('aria-pressed', String(!capaBoletos));
-  controlZona('capa-boletos').setAttribute('aria-pressed', String(capaBoletos));
-  controlZona('leyenda-boletos').hidden = !(capaBoletos || probandoBoletos);
-  controlZona('cobertura-boletos').hidden = !(editandoBoletos || capaBoletos);
+  controlZona('leyenda-boletos').hidden = !vistaDeBoletos();
+  controlZona('cobertura-boletos').hidden = !(editandoBoletos || vistaDeBoletos());
   actualizarEstadoEdicion();
 }
 
@@ -8312,26 +8374,24 @@ function actualizarInspectorBoletos() {
   controlZona('quitar-boleto').disabled = !cantidad || (actuales.size === 1 && !actual);
 }
 
-function mostrarCapaBoletos(valor, cambios) {
-  const alternando = capaBoletos !== valor;
-  capaBoletos = valor;
-  actualizarControlesBoletos();
-  if (alternando) reencuadrar(true);
-  if (alternando || !cambios) dibujarButacas();
-  else for (const id of cambios) {
+function actualizarCapaBoletos(cambios) {
+  if (capaEditor !== 'boletos' || !cambios) return cambiarCapaEditor('boletos');
+  for (const id of cambios) {
     const b = porId.get(id);
     const tipo = boletoDeLugar(b);
     b.nodo.style.setProperty('--zona', colorBoleto(tipo));
+    b.nodo.classList.toggle('sin-boleto', !tipo);
     b.nodo.setAttribute('aria-label', etiquetaDe(b) + etiquetaBoleto(tipo));
     b.nodo._apariencia = null;
   }
+  actualizarEstadoEdicion();
 }
 
 const etiquetaBoleto = tipo => tipo ? ', ' + tipo.nombre + ', ' + dinero(tipo.precioCentavos) : ', sin boleto';
 
 function editarAsignaciones(valor) {
   editandoBoletos = valor;
-  mostrarCapaBoletos(valor);
+  cambiarCapaEditor(valor ? 'boletos' : 'zonas');
   actualizarInspectorZonas();
 }
 
@@ -8341,7 +8401,7 @@ function aplicarBoletos(destino) {
   if (!resultado.asignaciones) return;
   borradorBoletos.asignaciones = resultado.asignaciones;
   borradorBoletos.historial.registrar({ firma: JSON.stringify([...resultado.asignaciones]) });
-  mostrarCapaBoletos(true, resultado.cambios);
+  actualizarCapaBoletos(resultado.cambios);
   actualizarCobertura();
   actualizarInspectorBoletos();
   anunciar(destino ? plural(resultado.cambios.length, 'boleto asignado', 'boletos asignados') + ' · ' +
@@ -8352,14 +8412,12 @@ function restaurarBoletos(accion) {
   const estado = borradorBoletos.historial[accion]();
   if (!estado) return;
   borradorBoletos.asignaciones = new Map(JSON.parse(estado.firma));
-  mostrarCapaBoletos(true);
+  actualizarCapaBoletos();
   actualizarCobertura();
   actualizarInspectorBoletos();
   anunciar(accion === 'deshacer' ? 'Asignación deshecha.' : 'Asignación rehecha.');
 }
 
-controlZona('capa-boletos').onclick = () => mostrarCapaBoletos(true);
-controlZona('capa-zonas').onclick = () => mostrarCapaBoletos(false);
 controlZona('editar-boletos').onclick = () => editarAsignaciones(true);
 controlZona('editar-zonas').onclick = () => editarAsignaciones(false);
 controlZona('asignar-boleto').onclick = () => aplicarBoletos(borradorBoletos.destino);
@@ -8372,6 +8430,7 @@ function alternarPruebaBoletos(valor) {
   cestaPrueba.clear();
   probandoBoletos = valor;
   actualizarControlesBoletos();
+  actualizarVistaEditor();
   dibujarButacas();
   reencuadrar(true);
   if (valor) {
@@ -8437,6 +8496,231 @@ archivoBoletos.onchange = async () => {
   dibujarPanelBoletos();
   editarAsignaciones(true);
   anunciar('Boletos de «' + nuevo.evento.nombre + '» cargados.');
+};
+
+// ---- Capas de trabajo. La numeracion temporal nunca cambia la presentacion del mapa.
+let capaEditor = 'zonas';
+let numerosEditor = null;
+let revisionEditor = null;
+let loteActivo = null;
+let realceActivo = false;
+const vistaDeBoletos = () => capaEditor === 'boletos' || probandoBoletos;
+const numerosEnEditor = () => modo === 'editor' && herramienta === 'seleccion' && !probandoBoletos && numerosEditor === true;
+const clavesVista = {
+  estructura: {
+    fila: ['Filas', '#436ee8'], sector: ['Sectores', '#0b8974'], mesa: ['Mesas', '#9056d6'], palco: ['Palcos', '#ca6826'],
+  },
+  disponibilidad: {
+    libre: ['Libres', '#07836c'], ocupada: ['Ocupados', '#cc425c'], bloqueada: ['Bloqueados', '#687489'],
+  },
+  validacion: {
+    correcto: ['Sin avisos', '#288576'], pendiente: ['Por confirmar', '#ba700d'], conflicto: ['Conflicto', '#ce4153'],
+  },
+};
+const motivosRevision = {
+  pendiente: ['Zona por confirmar', 'Comprueba que la zona indica la ubicación física de todos estos lugares, independientemente del precio.'],
+  mixta: ['Grupo en varias zonas', 'Asigna una sola zona a los lugares del grupo. Los ocupados se conservan.'],
+  provisional: ['Nombre provisional', 'Elige un nombre definitivo para esta zona.'],
+  nombre: ['Nombre repetido', 'Distingue esta zona de las demás con un nombre único.'],
+  sinNombre: ['Zona sin nombre', 'Define el nombre de la zona física.'],
+  incompleta: ['Falta etiqueta oficial', 'Completa las etiquetas en Diseño del recinto.'],
+  repetida: ['Etiqueta repetida', 'Revisa la zona y la numeración de estos lugares en Diseño del recinto.'],
+};
+
+function claveVistaEditor(b) {
+  if (capaEditor === 'estructura') return b.grupo ? (b.grupo.tipo === 'palco' ? 'palco' : 'mesa')
+    : b.sectorFisico ? 'sector' : 'fila';
+  if (capaEditor === 'disponibilidad') return b.estado;
+  const avisos = revisionEditor.avisos.get(b.id);
+  if (!avisos) return 'correcto';
+  return avisos.size === 1 && avisos.has('pendiente') ? 'pendiente' : 'conflicto';
+}
+
+function colorVistaEditor(b, boleto) {
+  if (vistaDeBoletos()) return colorBoleto(boleto);
+  if (capaEditor === 'zonas') return coloresEditor.get(b.zona);
+  return clavesVista[capaEditor][claveVistaEditor(b)][1];
+}
+
+function descripcionVistaEditor(b, boleto, avisos) {
+  if (vistaDeBoletos()) return b.estado === 'libre' ? etiquetaBoleto(boleto) : '';
+  if (avisos) return ', ' + [...avisos].map(tipo => motivosRevision[tipo][0]).join(', ');
+  if (capaEditor === 'disponibilidad' && b.estado === 'libre') return ', libre en el plano local';
+  if (capaEditor === 'estructura' && b.filaFisica) return ', ' + b.filaFisica.nombre;
+  return '';
+}
+
+function prepararVistaEditor(activo) {
+  if (!activo && capaEditor !== 'zonas') {
+    capaEditor = 'zonas';
+    controlZona('leyenda-vista').hidden = true;
+    controlZona('leyenda-vista').replaceChildren();
+    controlZona('lotes-revision').replaceChildren();
+    controlZona('revision-editor').hidden = true;
+  }
+  revisionEditor = capaEditor === 'validacion' ? revisionDeLugares(planoEditable(), butacas) : null;
+  loteActivo = null;
+  controlZona('detalle-revision').hidden = true;
+}
+
+function cambiarCapaEditor(capa) {
+  if (modo !== 'editor' || herramienta !== 'seleccion' || probandoBoletos) return;
+  const distinta = capaEditor !== capa;
+  capaEditor = capa;
+  prepararVistaEditor(true);
+  actualizarControlesBoletos();
+  actualizarVistaEditor();
+  if (distinta && revisionEditor) {
+    controlZona('catalogo-editor').parentElement.scrollTop = 0;
+    if (matchMedia('(max-width: 900px)').matches) controlZona('revision-editor').scrollIntoView({ block: 'start' });
+  }
+  if (distinta) reencuadrar(true);
+  dibujarButacas();
+  if (distinta) anunciar(revisionEditor?.lotes.length ? 'Elige un aviso para revisar los lugares afectados.' : ayudaSeleccionLugares);
+}
+
+for (const boton of controlZona('capas-editor').children) {
+  boton.onclick = () => cambiarCapaEditor(boton.dataset.capa);
+}
+
+function actualizarVistaEditor() {
+  for (const boton of controlZona('capas-editor').children) {
+    boton.setAttribute('aria-pressed', String(capaEditor === boton.dataset.capa));
+  }
+  const nivel = nivelesDe(planoEditable()).find(n => n.id === salaActual.nivel);
+  controlZona('numeros-editor').setAttribute('aria-pressed', String(numerosEditor ?? Boolean(nivel?.butacasNumeradas)));
+  const leyenda = controlZona('leyenda-vista');
+  leyenda.replaceChildren();
+  leyenda.hidden = probandoBoletos || !clavesVista[capaEditor];
+  if (!leyenda.hidden) {
+    const grupos = new Map(Object.keys(clavesVista[capaEditor]).map(k => [k, []]));
+    for (const b of porId.values()) grupos.get(claveVistaEditor(b)).push(b);
+    for (const [clave, lista] of grupos) {
+      if (!lista.length) continue;
+      const [nombre, color] = clavesVista[capaEditor][clave];
+      const boton = document.createElement('button');
+      const muestra = document.createElement('span');
+      muestra.className = 'color-editor';
+      muestra.style.backgroundColor = color;
+      boton.append(muestra, nombre + ' · ' + lista.length);
+      boton.onclick = e => seleccionarLugares(lista, e.ctrlKey || e.metaKey, e.altKey);
+      leyenda.append(boton);
+    }
+    if (capaEditor === 'disponibilidad') leyenda.append('Estado local · Sin consulta de venta');
+  }
+  controlZona('revision-editor').hidden = !revisionEditor;
+  if (revisionEditor) dibujarRevision();
+  else controlZona('lotes-revision').replaceChildren();
+  dibujarRealceEditor();
+}
+
+controlZona('numeros-editor').onclick = () => {
+  const nivel = nivelesDe(planoEditable()).find(n => n.id === salaActual.nivel);
+  numerosEditor = !(numerosEditor ?? nivel?.butacasNumeradas);
+  controlZona('numeros-editor').setAttribute('aria-pressed', String(numerosEditor));
+  dibujarButacas();
+};
+
+// ---- El encuadre usa los limites del visor y el realce conserva los huecos.
+function limpiarRealceEditor() {
+  numerosEditor = null;
+  quitarRealceEditor();
+}
+
+function quitarRealceEditor() {
+  realceActivo = false;
+  loteActivo = null;
+  controlZona('detalle-revision').hidden = true;
+  controlZona('lotes-revision').querySelector('[aria-pressed=true]')?.setAttribute('aria-pressed', 'false');
+  dibujarRealceEditor();
+}
+
+function dibujarRealceEditor() {
+  const capa = controlZona('realce-editor');
+  capa.replaceChildren();
+  const activo = realceActivo && !probandoBoletos && lugaresEditor.size > 0;
+  svg.classList.toggle('realzando', activo);
+  if (!activo) return [];
+  // Seguir el orden de las filas en el plano, aunque se hayan elegido a saltos.
+  const seleccion = [...porId.values()].filter(b => lugaresEditor.has(b.id));
+  const palcos = seleccion.filter(b => b.grupo?.tipo === 'palco');
+  const trazos = contornosDeZona(seleccion.filter(b => b.grupo?.tipo !== 'palco'));
+  for (const puntos of [...trazos, ...contornosDePalcos(palcos, centroDelEscenario(escenario))]) {
+    capa.append(nodo('path', { d: trazoSuaveDeContorno(puntos) }));
+  }
+  return seleccion;
+}
+
+function realzarLugares(encuadrar) {
+  if (!lugaresEditor.size || probandoBoletos) return;
+  realceActivo = true;
+  const seleccion = dibujarRealceEditor();
+  if (encuadrar) encuadrarLugares(seleccion);
+}
+controlZona('enfocar-lugares').onclick = () => realzarLugares(true);
+
+// ---- Revision de todos los pisos. La clave permite reencontrar el lote tras cambiar nivel.
+function dibujarRevision() {
+  const { lotes, avisos } = revisionEditor;
+  const utilizables = butacas.filter(b => b.estado !== 'bloqueada').length;
+  controlZona('resumen-revision').textContent = plural(butacas.length, 'lugar', 'lugares') + ' · ' + utilizables +
+    ' utilizables. ' + (avisos.size ? plural(avisos.size, 'lugar por revisar', 'lugares por revisar') + '.' : 'Sin avisos de zonas ni etiquetas.');
+  const lista = controlZona('lotes-revision');
+  lista.replaceChildren();
+  const niveles = new Map(salaActual.niveles.map(n => [n.id, n.nombre]));
+  for (const lote of lotes) {
+    const boton = document.createElement('button');
+    boton.setAttribute('aria-pressed', String(loteActivo === lote));
+    const texto = document.createElement('strong');
+    texto.textContent = motivosRevision[lote.tipo][0] + ' · ' + lote.ids.size;
+    const detalle = document.createElement('span');
+    detalle.textContent = niveles.get(lote.nivel) + ' · ' + (lote.nombre || zonas[lote.zona]?.nombre);
+    boton.append(texto, detalle);
+    boton.onclick = () => revisarLote(lote);
+    lista.append(boton);
+  }
+  controlZona('siguiente-revision').hidden = !lotes.length;
+}
+
+function revisarLote(lote) {
+  if (!revisionEditor || probandoBoletos) return;
+  if (salaActual.nivel !== lote.nivel) cambiarNivelVista(lote.nivel);
+  const actual = revisionEditor.lotes.find(l => l.clave === lote.clave);
+  if (!actual || actual.nivel !== salaActual.nivel) return;
+  if (editandoBoletos) {
+    editandoBoletos = false;
+    actualizarControlesBoletos();
+  }
+  seleccionarLugares([...actual.ids].map(id => porId.get(id)));
+  loteActivo = actual;
+  const boton = controlZona('lotes-revision').children[revisionEditor.lotes.indexOf(actual)];
+  boton.setAttribute('aria-pressed', 'true');
+  boton.focus({ preventScroll: true });
+  boton.scrollIntoView({ block: 'nearest' });
+  const [titulo, ayuda] = motivosRevision[actual.tipo];
+  controlZona('detalle-revision').hidden = false;
+  controlZona('problema-revision').textContent = titulo + ' · ' + (actual.nombre || zonas[actual.zona].nombre);
+  controlZona('ayuda-revision').textContent = ayuda;
+  controlZona('aceptar-revision').hidden = actual.tipo !== 'pendiente';
+  controlZona('renombrar-revision').hidden = !['nombre', 'provisional', 'sinNombre'].includes(actual.tipo);
+  realzarLugares(true);
+  if (matchMedia('(max-width: 900px)').matches) controlZona('capas-editor').scrollIntoView({ block: 'start' });
+  anunciar('Revisando ' + plural(actual.ids.size, 'lugar', 'lugares') + '. Ajusta el plano para volver al encuadre completo.');
+}
+
+controlZona('siguiente-revision').onclick = () => {
+  const { lotes } = revisionEditor;
+  revisarLote(lotes[(lotes.indexOf(loteActivo) + 1) % lotes.length]);
+};
+controlZona('renombrar-revision').onclick = () => abrirDialogoZona(loteActivo.zona);
+controlZona('aceptar-revision').onclick = () => {
+  if (loteActivo?.tipo !== 'pendiente' || probandoBoletos || eventoConectado) return;
+  const plano = confirmarZonasFisicas(planoEditable(), loteActivo);
+  if (plano.motivo) return anunciar(plano.motivo);
+  const n = loteActivo.ids.size;
+  planos[tipoActual] = plano;
+  regenerar('Zona física confirmada para ' + plural(n, 'lugar', 'lugares') + '.');
+  controlZona(revisionEditor.lotes.length ? 'siguiente-revision' : 'capa-validacion').focus();
 };
 
 // ---------------------------------------------------------------------------
@@ -8719,20 +9003,12 @@ function exportarMapa() {
 }
 
 function revisarZonasFisicas() {
-  const asignadas = Object.entries(planoEditable().zonasDeAsiento || {});
-  if (!asignadas.length) {
-    anunciar('No hay zonas físicas asignadas a lugares individuales.');
-    return;
-  }
-  for (let i = 0; i < asignadas.length; i += 20) {
-    const muestra = asignadas.slice(i, i + 20).map(([id, zona]) => id + ' → ' + (zonas[zona]?.nombre || zona));
-    const pregunta = 'Comprueba que estas asignaciones indican ubicación física, no solo tarifa ' +
-      '(' + (i + 1) + '–' + Math.min(i + 20, asignadas.length) + ' de ' + asignadas.length + '):\n\n' +
-      muestra.join('\n') + '\n\n¿Confirmas estas zonas físicas?';
-    if (!confirm(pregunta)) return;
-  }
-  planos[tipoActual] = confirmarZonasFisicas(planoEditable());
-  regenerar('Zonas físicas confirmadas para ' + asignadas.length + ' lugares.');
+  if (modo !== 'editor' || eventoConectado || probandoBoletos) return;
+  abrirSeccionEditor('seleccion');
+  cambiarCapaEditor('validacion');
+  const lote = revisionEditor.lotes.find(l => l.tipo === 'pendiente') || revisionEditor.lotes[0];
+  if (lote) revisarLote(lote);
+  else anunciar('No hay problemas de zonas ni etiquetas pendientes.');
 }
 
 function exportarCatalogoLugares() {
