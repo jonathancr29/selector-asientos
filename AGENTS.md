@@ -222,6 +222,16 @@ comentarios `// ----`.
 
 ## Reglas que no se deben romper
 
+- **Edición incremental.** Reconstruye `indiceEditor` al generar otra escena y descártalo en
+  el visor. Sus listas apuntan a los objetos vigentes. El área conserva el orden del plano
+  y comprueba las coordenadas exactas tras filtrar por altura. Al cambiar una zona en filas
+  automáticas, renumera las dos zonas del nivel visible, incluidos los rótulos, y actualiza
+  las confirmaciones del inventario. Si intervienen piezas, numeración oficial o vínculos
+  afectados, conserva la regeneración completa. En ambos recorridos hay un paso por lote.
+  Para comprobar todas las piezas, `primeraPiezaQueNoCabe` calcula una sola ocupación.
+  Ignora solo la huella de la propia pieza al consultar el índice común. Las colisiones
+  internas de filas libres se siguen comprobando aparte.
+
 - **Capas y revisión visual.** `capaEditor`, `numerosEditor` y el realce son transitorios.
   Disponibilidad muestra el estado local. La simulación siempre usa boletos. El editor y la
   exportación comparten `problemasDeCatalogo`. Conserva el orden de errores al exportar.
@@ -592,7 +602,9 @@ comentarios `// ----`.
   no forman parte de las versiones. Guardar o exportar marca la versión actual como guardada.
   `HISTORIAL_ESTADOS_MAXIMOS` (51 estados, hasta 50 pasos) y `HISTORIAL_BYTES_MAXIMOS` (16 MiB)
   se aplican también al actualizar el estado y marcar guardado. El presupuesto suma texto UTF-16
-  de estados y firma guardada, no heap real. Primero se retira el pasado más antiguo y después
+  de estados y firma guardada, no heap real. En cadenas largas cada fragmento compartido se cuenta
+  una vez y se libera al perder su última referencia. La firma guardada cuenta por separado.
+  Primero se retira el pasado más antiguo y después
   el futuro más lejano, sin saltos entre versiones ni pérdida del actual. El actual y la referencia
   de guardado pueden exceder solos el presupuesto; `medidas()` informa ese exceso. No recortar
   identidades, contadores ni geometría para ajustar la memoria; los límites son por mapa.
@@ -840,6 +852,10 @@ e identidad física por lugar; ya no tiene el tamaño de las bandas geométricas
 Repite la medición con `node medir-render.mjs`; el guion informa una primera pintura y cinco
 redibujados y toma la mediana de estos últimos. La duración no bloquea CI porque depende del equipo.
 
+Con `node medir-render.mjs --editor` se miden también las colisiones de 300 mesas, los cambios
+de pincel, las asignaciones y las mutaciones SVG de 18.720 lugares. Para comparar dos versiones
+usa el mismo guion pasando la ruta del HTML anterior. Ver [mediciones](docs/MEDICION_HISTORIAL.md).
+
 ## Pendiente
 
 Lo grande, por orden de valor:
@@ -858,7 +874,6 @@ Lo demás, sin prisa:
 - Desplazar el plano solo al arrastrar una mesa hasta el borde con zoom.
 - Decidir si una mesa con lugares ocupados se puede mover, acortar o eliminar (hoy sí, con aviso).
 - Más formas: escenario secundario, cabina de DJ, columna.
-- Comprobar que las piezas caben sin recalcular las celdas por cada pieza (cuadrático con muchas piezas).
 - `calcularEncuadre` usa cuatro `Math.min(...lista)` sobre todas las butacas. Con 20.000 va bien
   (~9 ms) pero un `spread` de esa longitud está a un factor tres del límite de argumentos del motor:
   si algún día sube `BUTACAS_MAXIMAS`, hay que pasarlo a un solo recorrido.

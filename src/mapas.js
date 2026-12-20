@@ -128,7 +128,14 @@ function aplicarEstructuraFisica(plano) {
 // Al retirar una ranura su ID queda registrado y una ampliacion obtiene otro.
 const idFisicoValido = (id) => typeof id === 'string' && /^[A-Za-z0-9][A-Za-z0-9_-]{0,59}$/.test(id);
 const etiquetaOficialValida = (s) => typeof s === 'string' && s.trim().length > 0 && s.length <= 40 && !/[\u0000-\u001f]/.test(s);
-const copiarIdentidad = (plano) => JSON.parse(JSON.stringify(plano.identidadFisica || {}));
+// Cada ficha validada solo contiene campos escalares. Copiarla sin serializar
+// todo el inventario en cada pincelada.
+function copiarIdentidad(plano) {
+  const origen = plano.identidadFisica || {};
+  const copia = {};
+  for (const clave of Object.keys(origen)) copia[clave] = { ...origen[clave] };
+  return copia;
+}
 const nuevoRecintoId = () => 'r-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 12);
 
 function sincronizarIdentidad(plano, lista = butacas) {

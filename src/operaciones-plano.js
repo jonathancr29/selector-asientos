@@ -168,12 +168,13 @@ function copiarIdentidadesDePiezas(plano, ids) {
 
 // Asigna una zona a un asiento. Si es su zona de siempre ('original'), se quita la
 // asignacion. Devuelve el plano nuevo.
-function asignarZonaAsiento(plano, id, zona, original) {
+function asignarZonaAsiento(plano, id, zona, original, clave = id) {
   const nuevo = copiarPlano(plano);
   nuevo.zonasDeAsiento = { ...(nuevo.zonasDeAsiento || {}) };
   if (zona === original) delete nuevo.zonasDeAsiento[id];
   else nuevo.zonasDeAsiento[id] = zona;
-  const fisica = Object.values(nuevo.identidadFisica || {}).find((f) => f.id === id);
+  const directa = nuevo.identidadFisica?.[clave];
+  const fisica = directa?.id === id ? directa : Object.values(nuevo.identidadFisica || {}).find((f) => f.id === id);
   if (fisica) fijarZonaInventario(nuevo, fisica, zona);
   return nuevo;
 }

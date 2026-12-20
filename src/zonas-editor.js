@@ -114,7 +114,7 @@ function elegirLugarEditor(b, e) {
 }
 
 controlZona('limpiar-lugares').onclick = () => seleccionarLugares([]);
-controlZona('todos-lugares').onclick = () => seleccionarLugares(butacasVisibles());
+controlZona('todos-lugares').onclick = () => seleccionarLugares(indiceEditor.visibles);
 controlZona('grupo-lugares').onclick = () => {
   const grupo = porId.get(ultimoLugarEditor)?.grupo;
   if (grupo) seleccionarLugares(lugaresPorGrupo.get(grupo.id), true);
@@ -130,7 +130,7 @@ document.addEventListener('keydown', (e) => {
     else seleccionarLugares([]);
   } else if (svg.contains(e.target) && (e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'a') {
     e.preventDefault();
-    seleccionarLugares(butacasVisibles());
+    seleccionarLugares(indiceEditor.visibles);
   }
 });
 
@@ -155,12 +155,10 @@ function botonLugares(lista, texto, etiqueta) {
 }
 
 function dibujarEditorZonas() {
-  const visibles = butacasVisibles();
-  const porZona = new Map(Object.keys(zonas).map((id) => [id, []]));
+  const { visibles, porZona } = indiceEditor;
   filasEditor.clear();
   botonesLugares.clear();
   for (const b of visibles) {
-    porZona.get(b.zona).push(b);
     if (b.grupo) continue;
     const clave = claveFilaEditor(b);
     if (!filasEditor.has(clave)) filasEditor.set(clave, []);
@@ -241,10 +239,11 @@ function actualizarInspectorZonas() {
   controlZona('grupo-lugares').hidden = !grupo || lugaresPorGrupo.get(grupo.id).every(b => lugaresEditor.has(b.id));
   if (grupo) controlZona('grupo-lugares').textContent = 'Completar ' + grupo.nombre;
   for (const [boton, lista] of botonesLugares) {
-    boton.setAttribute('aria-pressed', String(Boolean(lista.length) && lista.every(b => lugaresEditor.has(b.id))));
+    const valor = String(Boolean(lista.length) && lista.every(b => lugaresEditor.has(b.id)));
+    if (boton.getAttribute('aria-pressed') !== valor) boton.setAttribute('aria-pressed', valor);
   }
   if (editandoBoletos) return actualizarInspectorBoletos();
-  const previa = n && destinoEditor ? preverZonaDeLugares(planoEditable(), butacasVisibles(), lugaresEditor, destinoEditor) : null;
+  const previa = n && destinoEditor ? preverZonaDeLugares(planoEditable(), indiceEditor.visibles, lugaresEditor, destinoEditor) : null;
   const cambios = previa?.cambios?.length || 0;
   const omitidas = previa?.ocupadas || 0;
   controlZona('impacto-zona').textContent = !n ? 'La asignación solo afecta al nivel visible.'
@@ -257,13 +256,15 @@ function actualizarInspectorZonas() {
 }
 
 function confirmarLugares(plano, zona) {
-  const resultado = asignarZonaDeLugares(plano, butacasVisibles(), lugaresEditor, zona);
+  const resultado = asignarZonaDeLugares(plano, indiceEditor.visibles, lugaresEditor, zona);
   if (resultado.motivo || !resultado.cambios.length) return resultado.motivo || 'No hay lugares que cambiar.';
+  const lugares = capaEditor === 'zonas' && plano === planos[tipoActual] ? resultado.cambios : null;
   planos[tipoActual] = resultado.plano;
   if (capaEditor !== 'validacion') capaEditor = 'zonas';
   destinoEditor = zona;
   regenerar(plural(resultado.cambios.length, 'lugar asignado', 'lugares asignados') + ' a «' +
-    plano.zonas.find(z => z.id === zona).nombre + '».' + (resultado.ocupadas ? ' Sin mover por ocupación: ' + resultado.ocupadas + '.' : ''));
+    plano.zonas.find(z => z.id === zona).nombre + '».' + (resultado.ocupadas ? ' Sin mover por ocupación: ' + resultado.ocupadas + '.' : ''),
+    undefined, { lugares });
 }
 controlZona('asignar-lugares').onclick = () => {
   const motivo = confirmarLugares(planoEditable(), destinoEditor);
@@ -303,7 +304,7 @@ function abrirDialogoZona(id, asignar = false) {
   controlZona('aceptar-zona-editor').disabled = false;
   if (asignar) {
     const nuevo = agregarZona(planoEditable());
-    const previa = nuevo.motivo ? nuevo : preverZonaDeLugares(nuevo, butacasVisibles(), lugaresEditor, nuevo.zonas.at(-1).id);
+    const previa = nuevo.motivo ? nuevo : preverZonaDeLugares(nuevo, indiceEditor.visibles, lugaresEditor, nuevo.zonas.at(-1).id);
     aviso.textContent = previa.motivo || (plural(previa.cambios.length, 'lugar', 'lugares') + ' para asignar.' +
       (previa.ocupadas ? ' Sin mover por ocupación: ' + previa.ocupadas + '.' : '') +
       (planoEditable().modoNumeracion === 'oficial' ? '' : ' Se recalculará la numeración automática.'));
@@ -340,7 +341,8 @@ controlZona('form-zona-editor').onsubmit = (e) => {
   } else {
     planos[tipoActual] = nuevo;
     if (!zonaEnEdicion) destinoEditor = id;
-    regenerar('Zona «' + nombre + '» ' + (zonaEnEdicion ? 'actualizada.' : 'creada.'));
+    regenerar('Zona «' + nombre + '» ' + (zonaEnEdicion ? 'actualizada.' : 'creada.'), undefined,
+      { zonaEditada: zonaEnEdicion });
   }
   dialogoZona.close();
   controlZona('zonas-origen').querySelector('[data-zona="' + id + '"]').nextElementSibling.focus();

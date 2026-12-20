@@ -4,9 +4,24 @@ Cambios notables del proyecto, del más reciente al más antiguo. El formato sig
 [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/). El proyecto aún no usa números de
 versión: cada entrada se identifica por fecha y pull request.
 
-## Sin publicar — Capas y validación visual del recinto
+## Sin publicar — Rendimiento e historial del editor
 
-Rama `claude/validacion-zonas`.
+Rama `claude/rendimiento-editor`.
+
+- El pincel actualiza el realce de las zonas afectadas. Las asignaciones simples por
+  lugar y por lote conservan la escena y renumeran las filas de origen y destino.
+  Los movimientos y los cambios de nombre o color reutilizan los nodos de los demás lugares.
+- Una sola ocupación por validación de piezas conserva el primer choque y las comprobaciones
+  de geometría fraccionaria. Los índices de selección se reconstruyen con cada escena.
+- El historial comparte fragmentos de texto idénticos. En la prueba con 18.720 lugares
+  conserva los 30 pasos de edición dentro de los 16 MiB. Se mantienen los límites del mapa.
+- Se añaden pruebas de lógica y navegador y una [medición reproducible](docs/MEDICION_HISTORIAL.md)
+  con `node medir-render.mjs --editor`.
+
+## 2026-12-19 — PR #73: Capas y validación visual del recinto
+
+[PR #73](https://github.com/jonathancr29/selector-asientos/pull/73), fusionado en `main` con el
+commit `7291981`.
 
 - **Zonas y lugares** incorpora vistas de estructura, disponibilidad local y validación.
   Las leyendas permiten seleccionar por categoría. La selección se puede realzar y encuadrar,

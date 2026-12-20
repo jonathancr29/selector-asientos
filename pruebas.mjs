@@ -1414,6 +1414,143 @@ test('fase 3: reasignar por area modifica pertenencias materializadas sin mover 
   assert.equal(api.butacas.find((b) => b.id === 'luneta-A2').zona, 'luneta');
 });
 
+test('rendimiento: una sola ocupacion para 300 mesas, con el mismo primer choque', () => {
+  const a = new Function(fuente + `
+    const calcular = celdasOcupadas;
+    let veces = 0;
+    celdasOcupadas = (...args) => { veces++; return calcular(...args); };
+    return { generarPlano, primeraPiezaQueNoCabe, ESTILOS, veces: () => veces };`)();
+  const mesas = Array.from({length: 300}, (_, i) => ({
+    id: 'M' + (i + 1), ...a.ESTILOS.lados, giro: 0, x: 1 + i % 15 * 4, y: Math.floor(i / 15) * 4,
+  }));
+  const plano = { distribucion: {bloques: [60], pasillos: []}, escenario: null,
+    bandas: [{id: 'pista', tipo: 'mesas', alto: 80}], mesas };
+  assert.equal(a.primeraPiezaQueNoCabe(a.generarPlano(plano)), null);
+  assert.equal(a.veces(), 1);
+  mesas[299].x = mesas[298].x;
+  const choque = a.primeraPiezaQueNoCabe(a.generarPlano(plano));
+  assert.equal(choque.pieza.id, 'M299');
+  assert.match(choque.motivo, /choca con Mesa 300/i);
+  assert.equal(a.veces(), 2);
+  assert.equal(a.primeraPiezaQueNoCabe(a.generarPlano({...plano, mesas: []})), null);
+  assert.equal(a.veces(), 2);
+});
+
+test('rendimiento: huellas fraccionarias ignoran solo su propia pieza y se comparten entre celdas', () => {
+  const a = cargar();
+  const indice = new Map();
+  const r = {x: 1.5, y: 2, ancho: 1, alto: 1};
+  a.ocuparRectangulo(indice, r, 'primera', 'B1');
+  const [izquierda, derecha] = indice.huellas.values();
+  assert.equal(izquierda[0], derecha[0]);
+  a.ocuparRectangulo(indice, {...r, x: 2.4}, 'segunda', 'B2');
+  assert.equal(a.choqueDeRectangulo(indice, r), 'primera');
+  assert.equal(a.choqueDeRectangulo(indice, r, 'B1'), 'segunda');
+  assert.equal(a.choqueDeRectangulo(indice, {...r, x: 1.3}, 'B1'), null);
+  assert.equal(a.choqueDeRectangulo(indice, {...r, x: 1.3}, 'B2'), 'primera');
+  const sala = {ancho: 12, filas: {min: 0, max: 10}};
+  const bloque = {id: 'B1', tipo: 'filas', ancho: 1, filas: 1, x: 1, y: 2, giro: 0,
+    geometria: {tipo: 'recta', separacion: 1, separacionFilas: 1}};
+  assert.equal(a.motivoNoCabe(sala, indice, bloque, 'B1'), null);
+  assert.match(a.motivoNoCabe(sala, indice, bloque, 'B2'), /primera/);
+});
+
+test('rendimiento: numerar solo las zonas del nivel afectado e identificar las etiquetas que cambian', () => {
+  const a = cargar();
+  a.generarPlano('mixta-ambos');
+  const visibles = a.butacas.slice();
+  const otra = visibles.find(b => b.zona === 'general');
+  otra.fila = 'reservada';
+  const primera = visibles.find(b => b.id === 'luneta-A1');
+  a.butacas.unshift({...primera, x: 0, fila: 'otro nivel'});
+  primera.seccion = 'anterior';
+  const cambios = new Set();
+  a.numerarFilas(visibles, new Set(['luneta']), cambios);
+  assert.deepEqual([...cambios], [primera]);
+  assert.equal(primera.seccion, 'Luneta');
+  assert.equal(otra.fila, 'reservada');
+  assert.equal(a.butacas[0].fila, 'otro nivel');
+  assert.equal(a.muebles.find(m => m.tipo === 'rotulo' && m.banda === primera.banda).texto, 'A');
+});
+
+test('rendimiento: pintar por clave verifica el ID reemplazado y conserva las fichas originales', () => {
+  const a = cargar();
+  const plano = a.planoDesdeSala('mixta-ambos', a.generarPlano('mixta-ambos'));
+  plano.identidadFisica['luneta-A1'].id = 'L200';
+  const original = JSON.stringify(plano);
+  for (const clave of ['luneta-A1', 'luneta-A2', undefined]) {
+    const nuevo = a.asignarZonaAsiento(plano, 'L200', 'general', 'luneta', clave);
+    assert.equal(nuevo.identidadFisica['luneta-A1'].zona, 'general');
+    assert.equal(nuevo.identidadFisica['luneta-A2'].zona, 'luneta');
+    nuevo.identidadFisica['luneta-A2'].fila = 'otra';
+    assert.equal(JSON.stringify(plano), original);
+  }
+});
+
+test('rendimiento: veinte lotes crecientes conservan el inventario y sus pasos de deshacer', () => {
+  const a = cargar();
+  const inventario = Object.fromEntries(Array.from({length:18720}, (_, i) =>
+    ['lugar-' + i, {id:'lugar-' + i, zona:'luneta', nivel:'n1'}]));
+  const excepciones = {};
+  const foto = () => {
+    const plano = JSON.stringify({zonasDeAsiento:excepciones, identidadFisica:inventario});
+    return {plano, firma:plano};
+  };
+  const inicial = foto();
+  const almacen = a.almacenDeHistorial();
+  const bloques = almacen.guardar(inicial);
+  assert.ok(bloques.plano.length < 1000, 'evitar una referencia adicional por lugar y estado');
+  almacen.liberar(bloques);
+  assert.equal(almacen.bytes(), 0);
+  const h = a.crearHistorial(inicial);
+  for (let i = 0; i < 20; i++) {
+    for (let j = 0; j < 10; j++) {
+      const id = 'lugar-' + (i * 10 + j);
+      inventario[id].zona = excepciones[id] = 'general';
+    }
+    h.registrar(foto());
+  }
+  assert.equal(h.medidas().estados, 21);
+  assert.ok(h.medidas().bytes < a.HISTORIAL_BYTES_MAXIMOS);
+  let estado;
+  for (let i = 0; i < 20; i++) estado = h.deshacer();
+  assert.deepEqual(estado, inicial);
+});
+
+test('rendimiento: el historial comparte texto exacto y libera las ramas descartadas', () => {
+  const a = cargar();
+  const texto = JSON.stringify(Array.from({length: 2400}, (_, i) => ({id:'lugar-' + i, zona:'Luneta 🎶'})));
+  const foto = n => ({plano: n + texto, firma: 'firma' + n + texto});
+  const h = a.crearHistorial(foto(0));
+  for (let n = 1; n <= 60; n++) h.registrar(foto(n));
+  assert.equal(h.medidas().estados, 51);
+  assert.ok(h.medidas().bytes < texto.length * 12);
+  h.marcarGuardado();
+  const referencia = a.crearHistorial(foto(10));
+  for (let n = 11; n <= 60; n++) referencia.registrar(foto(n));
+  referencia.marcarGuardado();
+  assert.deepEqual(h.medidas(), referencia.medidas(), 'se liberan los tramos de los diez estados expulsados');
+  for (let n = 59; n >= 10; n--) assert.deepEqual(h.deshacer(), foto(n));
+  assert.equal(h.deshacer(), null);
+  for (let n = 11; n <= 60; n++) assert.deepEqual(h.rehacer(), foto(n));
+  assert.equal(h.tieneCambios(), false);
+  h.deshacer();
+  assert.equal(h.registrar(foto(59)), false);
+  h.registrar(foto(61));
+  assert.equal(h.rehacer(), null);
+  assert.equal(h.tieneCambios(), true);
+  const corto = a.crearHistorial({plano:null, firma:'base'});
+  const antes = corto.medidas().bytes;
+  corto.actualizarActual({plano:'x'.repeat(90000), firma:texto});
+  assert.ok(corto.medidas().bytes > texto.length * 2);
+  corto.actualizarActual({plano:null, firma:'base'});
+  assert.equal(corto.medidas().bytes, antes);
+  corto.registrar(foto(1));
+  corto.deshacer();
+  corto.registrar({plano:null, firma:'otro'});
+  assert.equal(corto.medidas().bytes, antes + 8);
+});
+
 test('historial: deshacer, rehacer y cambios respecto al guardado', () => {
   const { crearHistorial } = cargar();
   const estado = (n) => ({ plano: String(n), firma: String(n) });

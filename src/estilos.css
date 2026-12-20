@@ -299,22 +299,24 @@
   .butaca, .muestra { color: #8a8a9a; fill: currentColor; transition: color .15s; }
   .butaca .toque { fill: transparent; }      /* area de clic: una celda exacta, sin solape */
   .numero-butaca { font: 3.15px Arial, sans-serif; text-anchor: middle; dominant-baseline: central; fill: #eeeef5; pointer-events: none; }
-  .butaca.numerada.elegida { --relleno-num: .35; }
+  .butaca.numerada.elegida, .pintando .numerada[aria-checked="true"] { --relleno-num: .35; }
   .butaca.numerada.bloqueada .numero-butaca { fill: #a4a4b2; }
   .butaca:not(.ocupada):not(.bloqueada) { cursor: pointer; }
   /* El hover solo aclara si NO esta seleccionada, para que la confirmacion
      visual no desaparezca bajo el cursor. */
-  .butaca:not(.ocupada):not(.bloqueada):not(.elegida):hover { color: #b4b4c2; }
-  .elegida { color: var(--acento); }
+  .butaca:not(.ocupada):not(.bloqueada):not(.elegida, [aria-checked="true"]):hover { color: #b4b4c2; }
+  .elegida, :where(.pintando) [aria-checked="true"] { color: var(--acento); }
   .ocupada { color: var(--rojo); }
   .bloqueada { color: #646472; }
   .butaca.ocupada, .butaca.bloqueada { cursor: not-allowed; }
   /* Marcas en el hueco del respaldo: el estado no depende solo del color.
      Seleccionada lleva una palomita, ocupada un aspa, bloqueada una raya. */
   .marca { fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
-  .butaca:not(.elegida) .marca-elegida { display: none; }
+  .butaca:not(.elegida, [aria-checked="true"]) .marca-elegida { display: none; }
   .butaca:focus { outline: none; }
   .butaca:focus-visible .toque { fill: none; stroke: var(--realce); stroke-width: 1.2; }
+  #trama-pincel { color: var(--acento); }
+  .pintando .pincel-simple[aria-checked="true"] .toque { fill: url(#trama-pincel); }
 
   /* --- Modo editor ---
      Las butacas no responden: el clic atraviesa hasta la pieza o el fondo. */

@@ -27,9 +27,13 @@ for (const grande of [false,true]) {
   const h = a.crearHistorial(inicial);
   let actual = inicial;
   for(let n=1;n<=60;n++){actual=foto(n);h.registrar(actual);}
-  let estados = 0, bytes = inicial.firma.length * 2;
-  do {estados++;bytes+=2*((actual.plano?.length||0)+actual.firma.length);}while((actual=h.deshacer()));
-  if(h.medidas){assert.equal(h.medidas().bytes,bytes);assert.equal(h.medidas().estados,estados);}
+  let estados = 0, sinCompartir = inicial.firma.length * 2;
+  do {
+    assert.deepEqual(actual,foto(60-estados));
+    estados++;sinCompartir+=2*((actual.plano?.length||0)+actual.firma.length);
+  }while((actual=h.deshacer()));
+  const bytes=h.medidas ? h.medidas().bytes : sinCompartir;
+  if(h.medidas){assert.ok(bytes<=sinCompartir);assert.equal(h.medidas().estados,estados);}
   console.log(JSON.stringify({referencia:referencia||'fuentes',node:process.version,lugares,cambios:60,
     estadosRetenidos:estados,bytesTextoRetenido:bytes,MiB:Math.round(bytes/1024/1024*100)/100}));
 }
