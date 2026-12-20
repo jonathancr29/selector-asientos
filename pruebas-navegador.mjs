@@ -1895,6 +1895,166 @@ test('interfaz: guardado, recarga, importacion, grupo, teclado y accesibilidad',
       await protocolo.evaluar('borradorBoletos.historial.marcarGuardado()');
     });
 
+    const iniciarDiseno = async () => {
+      await abrirEditor();
+      await protocolo.evaluar(`controlZona('modo-diseno').click(); redibujar('mapa-en-blanco');`);
+    };
+    const puntoDiseno = (x,y) => protocolo.evaluar(`(() => {
+      const r = svg.getBoundingClientRect();
+      return { x:r.left + ((${x} * PASO - vista.x) / vista.w) * r.width, y:r.top + ((${y} * PASO - vista.y) / vista.h) * r.height };
+    })()`);
+    const ratonDiseno = (type, punto, button='left') => protocolo.enviar('Input.dispatchMouseEvent', {
+      type, ...punto, button, buttons: type === 'mouseReleased' ? 0 : button === 'right' ? 2 : 1, clickCount:1,
+    });
+    const arrastrarDesde = async (boton, x,y, cancelar=false) => {
+      const inicio = await protocolo.evaluar(`(() => {
+        const r = controlZona('${boton}').getBoundingClientRect();
+        return { x:r.left+r.width/2, y:r.top+r.height/2 };
+      })()`);
+      const destino = await puntoDiseno(x,y);
+      await ratonDiseno('mousePressed',inicio);
+      await ratonDiseno('mouseMoved',destino);
+      const previa = await protocolo.evaluar('[sombra.classList.contains("invalida"), trazosDiseno.childElementCount, butacas.length]');
+      if (cancelar) await protocolo.tecla('Escape','Escape',27);
+      await ratonDiseno('mouseReleased',destino);
+      return previa;
+    };
+
+    await t.test('diseno: arrastrar desde la biblioteca, cancelar y rechazar colisiones sin consumir IDs', async () => {
+      await iniciarDiseno();
+      assert.deepEqual(await arrastrarDesde('agregar-butaca',3.5,2.5), [false,0,0]);
+      const estado = () => protocolo.evaluar('[butacas.map(b=>[b.id,b.x,b.y]), planoEditable().siguienteButaca]');
+      assert.deepEqual(await estado(), [[['B1',3,2]],2]);
+      assert.deepEqual(await arrastrarDesde('agregar-butaca',3.5,2.5), [true,2,1]);
+      await arrastrarDesde('agregar-butaca',8.5,6.5,true);
+      assert.deepEqual(await estado(), [[['B1',3,2]],2]);
+      await protocolo.evaluar('controlZona("iman-diseno").click()');
+      assert.deepEqual(await arrastrarDesde('agregar-butaca',8.5,4.5), [false,1,1]);
+      assert.deepEqual(await estado(), [[['B1',3,2],['B2',8,3]],3]);
+      await protocolo.evaluar('controlZona("deshacer").click()');
+      assert.equal(await protocolo.evaluar('butacas.length'),1);
+      await protocolo.evaluar('controlZona("rehacer").click()');
+      assert.deepEqual(await estado(), [[['B1',3,2],['B2',8,3]],3]);
+    });
+
+    await t.test('diseno: el borde desplaza la vista ampliada hasta cancelar la insercion', async () => {
+      await iniciarDiseno();
+      const [inicio, borde, x] = await protocolo.evaluar(`(() => {
+        controlZona('mas-editor').click();
+        const b = controlZona('agregar-butaca').getBoundingClientRect();
+        const r = svg.getBoundingClientRect();
+        return [{x:b.left+b.width/2, y:b.top+b.height/2}, {x:r.right-5, y:r.top+r.height/2}, vista.x];
+      })()`);
+      const trasDosCuadros = () => protocolo.evaluar('new Promise(r => requestAnimationFrame(() => requestAnimationFrame(() => r(vista.x))))');
+      await ratonDiseno('mousePressed',inicio);
+      await ratonDiseno('mouseMoved',borde);
+      assert.ok(await trasDosCuadros() > x);
+      await protocolo.tecla('Escape','Escape',27);
+      const parada = await protocolo.evaluar('vista.x');
+      assert.equal(await trasDosCuadros(), parada);
+      await ratonDiseno('mouseReleased',borde);
+      assert.equal(await protocolo.evaluar('butacas.length'),0);
+    });
+
+    await t.test('diseno: propiedades numericas, fijar, capas, paneles y atajos del portapapeles', async () => {
+      await iniciarDiseno();
+      await protocolo.evaluar(`
+        controlZona('agregar-lados').click();
+        controlZona('pieza-x').value = 4; controlZona('pieza-y').value = 3;
+        controlZona('pieza-giro').value = 90; controlZona('pieza-ancho').value = 3;
+        controlZona('posicion-diseno').requestSubmit();
+      `);
+      const mesa = () => protocolo.evaluar('[mesas[0].x,mesas[0].y,mesas[0].giro,mesas[0].largo,mesas[0].cabeceras]');
+      assert.deepEqual(await mesa(),[4,3,90,3,false]);
+      await protocolo.evaluar(`
+        controlZona('pieza-x').value = 20; controlZona('posicion-diseno').requestSubmit();
+        controlZona('fijar-diseno').click();
+        capaPiezas.querySelector('.pieza').focus();
+      `);
+      for (const tecla of [['ArrowRight','ArrowRight',39],['r','KeyR',82],['Delete','Delete',46],['c','KeyC',67,2]]) await protocolo.tecla(...tecla);
+      assert.deepEqual(await mesa(),[4,3,90,3,false]);
+      assert.equal(await protocolo.evaluar('controlZona("pieza-x").disabled'),true);
+      await protocolo.tecla('v','KeyV',86,2);
+      assert.deepEqual(await protocolo.evaluar('mesas.map(m=>[m.id,m.x,m.y,m.cabeceras])'),[['M1',4,3,false],['M2',7,3,false]]);
+      await protocolo.evaluar(`
+        document.querySelector('[data-capa-diseno=tiradores]').click();
+        document.querySelector('[aria-controls=panel-bandas]').click();
+      `);
+      assert.deepEqual(await protocolo.evaluar('[getComputedStyle(capaTiradores).display, listaBandas.offsetWidth > 0, bibliotecaDiseno.offsetWidth]'), ['none',true,0]);
+      await protocolo.evaluar(`
+        document.querySelector('[aria-controls=grupo-mapa]').click();
+        controlZona('nombre-mapa').focus();
+      `);
+      assert.equal(await protocolo.evaluar('document.activeElement.id'),'nombre-mapa');
+      await protocolo.evaluar(`controlZona('modo-zonas').click(); controlZona('modo-diseno').click();
+        controlZona('nombre-nivel').value='Balcón';
+        controlZona('agregar-nivel').click();`);
+      assert.deepEqual(await protocolo.evaluar('[salaActual.nivel,posicionesFijas.size,!!portapiezas,piezasActivas.size]'),['n2',0,false,0]);
+    });
+
+    await t.test('diseno: serie atomica, lazo, alineacion, distribucion y menu sobre el plano', async () => {
+      await iniciarDiseno();
+      await protocolo.evaluar(`
+        controlZona('agregar-butaca').click(); controlZona('serie-diseno').click();
+        controlZona('serie-copias').value = 15; controlZona('form-serie').requestSubmit();
+      `);
+      assert.deepEqual(await protocolo.evaluar('[butacas.length,controlZona("error-serie").hidden]'),[1,false]);
+      await protocolo.evaluar(`controlZona('serie-copias').value=2; controlZona('form-serie').requestSubmit();
+        controlZona('deshacer').click();`);
+      assert.equal(await protocolo.evaluar('butacas.length'),1);
+      await protocolo.evaluar(`controlZona('rehacer').click(); marcarActiva('B3');
+        controlZona('pieza-x').value=9; controlZona('pieza-y').value=3; controlZona('posicion-diseno').requestSubmit();
+        controlZona('lazo-diseno').click();`);
+      const inicio = await puntoDiseno(.8,-.1);
+      await ratonDiseno('mousePressed',inicio);
+      for (const p of [[11,-.1],[11,5],[.8,5],[.8,-.1]]) await ratonDiseno('mouseMoved',await puntoDiseno(...p));
+      await ratonDiseno('mouseReleased',inicio);
+      assert.deepEqual(await protocolo.evaluar('[...piezasActivas]'),['B1','B2','B3']);
+      await protocolo.evaluar(`document.querySelector('[data-orden=y]').click(); document.querySelector('[data-repartir=x]').click();
+        controlZona('seleccionar-diseno').click(); controlZona('copiar-diseno').click();`);
+      assert.deepEqual(await protocolo.evaluar('butacas.map(b=>[b.x,b.y])'),[[1,0],[5,0],[9,0]]);
+      const destino = await puntoDiseno(4.5,6.5);
+      await ratonDiseno('mousePressed',destino,'right');
+      await ratonDiseno('mouseReleased',destino,'right');
+      assert.equal(await protocolo.evaluar('menuDiseno.hidden'),false);
+      await protocolo.evaluar('document.querySelector("[data-menu=pegar]").click()');
+      assert.deepEqual(await protocolo.evaluar('butacas.slice(3).map(b=>[b.x,b.y])'),[[4,6],[8,6],[12,6]]);
+    });
+
+    await t.test('diseno: asistente de filas en curva, diagonal y recta con etiquetas oficiales y rechazo sin cambios', async () => {
+      await iniciarDiseno();
+      await protocolo.evaluar(`(() => {
+        const original=window.confirm; window.confirm=()=>true;
+        try { controlZona('modo-numeracion').value='oficial'; controlZona('modo-numeracion').dispatchEvent(new Event('change')); }
+        finally {window.confirm=original;}
+        controlZona('crear-filas').click(); controlZona('filas-forma').value='arco'; prepararFilas();
+        controlZona('filas-inicio').value='Z'; controlZona('filas-numero').value='01';
+        controlZona('form-filas').requestSubmit();
+      })()`);
+      assert.equal(await protocolo.evaluar('controlZona("error-filas").textContent'),'');
+      assert.equal(await protocolo.evaluar('!!controlZona("filas-zona").querySelector("[value=mesas]")'),false);
+      assert.deepEqual(await protocolo.evaluar('conservarEscenaGenerada(() => validarMapa(mapaDesdePlano("Filas",planoEditable(),null)).errores || [])'), []);
+      assert.deepEqual(await protocolo.evaluar('[controlZona("asistente-diseno").open, butacas.length, butacas[0]?.fila, butacas.at(-1)?.fila, butacas[0]?.numero, bloquesFilas[0]?.geometria.tipo]'),[false,10,'Z','AA','01','arco']);
+      await protocolo.evaluar('controlZona("fijar-diseno").click()');
+      assert.equal(await protocolo.evaluar('controlZona("geometria-x").disabled'),true);
+      const antes = await protocolo.evaluar('fotoDelPlano().firma');
+      await protocolo.evaluar(`controlZona('crear-filas').click(); controlZona('form-filas').requestSubmit()`);
+      assert.match(await protocolo.evaluar('controlZona("error-filas").textContent'),/etiqueta/);
+      assert.equal(await protocolo.evaluar('fotoDelPlano().firma'),antes);
+      await protocolo.evaluar(`controlZona('cancelar-filas').click(); controlZona('deshacer').click()`);
+      assert.equal(await protocolo.evaluar('butacas.length'),0);
+      assert.equal(await protocolo.evaluar('posicionesFijas.size'),0);
+      for (const forma of ['diagonal','recta']) {
+        await protocolo.evaluar(`controlZona('crear-filas').click(); controlZona('filas-forma').value='${forma}'; prepararFilas();
+          controlZona('filas-paso').value=1.5; controlZona('filas-distancia').value=1.5; controlZona('form-filas').requestSubmit()`);
+        assert.deepEqual(await protocolo.evaluar('[butacas.length, bloquesFilas[0]?.giro]'),[10,forma === 'diagonal' ? 30 : 0]);
+        await protocolo.evaluar(`controlZona('deshacer').click()`);
+      }
+      await protocolo.enviar('Emulation.setDeviceMetricsOverride',{width:390,height:844,deviceScaleFactor:1,mobile:true});
+      await protocolo.evaluar(`controlZona('crear-filas').click()`);
+      assert.equal(await protocolo.evaluar('document.documentElement.scrollWidth <= innerWidth && controlZona("asistente-diseno").scrollWidth <= controlZona("asistente-diseno").clientWidth'),true);
+    });
+
     assert.deepEqual(protocolo.excepciones, [], 'errores JavaScript en el navegador');
   } finally {
     protocolo?.socket.close();

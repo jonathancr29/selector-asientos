@@ -145,22 +145,26 @@ function copiarZonasDeAsiento(zonasDeAsiento = {}, ids) {
   return copia;
 }
 
-function copiarIdentidadesDePiezas(plano, ids) {
+function copiarIdentidadesDePiezas(plano, ids, origen = plano) {
   if (!plano.identidadFisica) return plano;
   const copia = copiarPlano(plano);
   const usados = new Set([...Object.values(copia.identidadFisica).map((f) => f.id), ...copia.idsRetirados]);
-  for (const [clave, f] of Object.entries(plano.identidadFisica)) {
+  const bloqueadas = new Set(origen.bloqueadas);
+  const nuevas = new Set(copia.bloqueadas);
+  for (const [clave, f] of Object.entries(origen.identidadFisica)) {
     const [nueva] = copiarBloqueadas([clave], ids).slice(1);
     if (!nueva) continue;
     let id = nueva;
     if (usados.has(id)) do { id = 'L' + copia.siguienteLugar++; } while (usados.has(id));
     usados.add(id);
     copia.identidadFisica[nueva] = { id, zona: f.zona, nivel: f.nivel || 'n1', ...(f.sectorId ? { sectorId: f.sectorId } : {}) };
-    if (plano.bloqueadas?.includes(f.id) && !copia.bloqueadas.includes(id)) copia.bloqueadas.push(id);
-    if (plano.zonasDeAsiento?.[f.id]) copia.zonasDeAsiento[id] = plano.zonasDeAsiento[f.id];
-    if (plano.zonasFisicasConfirmadas?.[f.id]) copia.zonasFisicasConfirmadas[id] = plano.zonasFisicasConfirmadas[f.id];
+    if (bloqueadas.has(f.id)) nuevas.add(id);
+    if (origen.zonasDeAsiento?.[f.id]) copia.zonasDeAsiento[id] = origen.zonasDeAsiento[f.id];
+    if (origen.zonasFisicasConfirmadas?.[f.id]) copia.zonasFisicasConfirmadas[id] = origen.zonasFisicasConfirmadas[f.id];
   }
-  for (const p of copia.bloquesFilas) if ([...ids.values()].includes(p.id) && p.ajustes) {
+  copia.bloqueadas = [...nuevas];
+  const destinos = new Set(ids.values());
+  for (const p of copia.bloquesFilas) if (destinos.has(p.id) && p.ajustes) {
     p.ajustes = Object.fromEntries(Object.entries(p.ajustes).map(([clave, a]) => [clave, { ...a, id: copia.identidadFisica[p.id + '-' + clave]?.id }]));
   }
   return copia;
@@ -287,6 +291,98 @@ function duplicarPiezas(plano, sala, ids) {
   return { plano: copiarIdentidadesDePiezas(nuevo, copias), ids: [...copias.values()] };
 }
 
+// El lazo toma el centro de cada pieza, incluidas las formas sin butacas.
+function piezasEnLazo(piezas, puntos) {
+  return piezas.filter(p => {
+    const geo = p.geo || huellaDe(p);
+    const x = p.x + geo.ancho / 2;
+    const y = p.y + geo.alto / 2;
+    let dentro = false;
+    let a = puntos.at(-1);
+    for (const b of puntos) {
+      if ((a.y > y) !== (b.y > y) && x < a.x + (y - a.y) * (b.x - a.x) / (b.y - a.y)) dentro = !dentro;
+      a = b;
+    }
+    return dentro;
+  }).map(p => p.id);
+}
+
+// Alinear por borde inicial o repartir el espacio libre entre extremos fijos.
+// La rejilla admite una diferencia de una celda cuando la division no es exacta.
+function ordenarPiezas(plano, sala, ids, eje, repartir) {
+  if (ids.length < (repartir ? 3 : 2)) return { motivo: 'selecciona más piezas' };
+  const piezas = ids.map(id => configEnPlano(plano, id));
+  if (piezas.some(p => !p)) return { motivo: 'elige piezas del nivel sin el escenario' };
+  piezas.sort((a,b) => a[eje] - b[eje]);
+  const medida = eje === 'x' ? 'ancho' : 'alto';
+  const largos = piezas.map(p => huellaDe(p)[medida]);
+  const inicio = piezas[0][eje];
+  const fin = piezas.at(-1)[eje] + largos.at(-1);
+  const hueco = (fin - inicio - largos.reduce((n, l) => n + l, 0)) / (piezas.length - 1);
+  if (repartir && hueco < 0) return { motivo: 'separa más los extremos' };
+  let posicion = inicio;
+  const configs = piezas.map((p, i) => {
+    const valor = repartir ? posicion + i * hueco : inicio;
+    posicion += largos[i];
+    return { ...p, [eje]: repartir && i === piezas.length - 1 ? p[eje] : p.geometria ? valor : Math.round(valor) };
+  });
+  return aplicarConfigs(plano, sala, configs, true);
+}
+
+// Las copias se construyen en un candidato. Los IDs y los bloqueos se confirman
+// solo si caben todas, sin compartir ajustes ni etiquetas oficiales con el origen.
+function repetirPiezas(plano, sala, origen, ids, cantidad, eje, separacion, destino) {
+  if (!esEntero(cantidad, 1, 50) || !esEntero(separacion, 0, ANCHO_MAXIMO) || !ids.length) {
+    return { motivo: 'usa de 1 a 50 copias y una separación de 0 a ' + ANCHO_MAXIMO };
+  }
+  const piezas = ids.map(id => configEnPlano(origen, id));
+  if (piezas.some(p => !p)) return { motivo: 'selecciona piezas copiables' };
+  const caja = cajaDePiezas(piezas);
+  const motivo = motivoDeAforo(butacas.length + cantidad * piezas.reduce((n,p) => n + huellaDe(p).lugares.length, 0));
+  if (motivo) return { motivo };
+  const ocupadas = celdasOcupadas(null);
+  let nuevo = copiarPlano(plano);
+  const creadas = [];
+  for (let i = 1; i <= cantidad; i++) {
+    const dx = destino ? destino.x - caja.x : eje === 'x' ? i * (Math.ceil(caja.ancho) + separacion) : 0;
+    const dy = destino ? destino.y - caja.y : eje === 'y' ? i * (Math.ceil(caja.alto) + separacion) : 0;
+    const copias = new Map();
+    for (const p of piezas) {
+      const tipo = listaDeId(p.id);
+      const c = { ...p, id: nuevoIdDe(nuevo, tipo), x: p.x + dx, y: p.y + dy };
+      if (!c.geometria && (!Number.isInteger(c.x) || !Number.isInteger(c.y))) return { motivo: 'ajusta el destino a la rejilla' };
+      const fallo = motivoNoCabe(sala, ocupadas, c);
+      if (fallo) return { motivo: 'copia ' + i + ' de ' + nombreDeConfig(p) + ' ' + fallo };
+      ocuparPieza(ocupadas, c, nombreDeConfig(c));
+      if (c.nombre) c.nombre = nombreDeCopia(c.nombre);
+      nuevo[tipo.lista].push(c);
+      copias.set(p.id, c.id);
+      creadas.push(c.id);
+    }
+    nuevo = copiarIdentidadesDePiezas(nuevo, copias, origen);
+  }
+  return { plano: nuevo, ids: creadas };
+}
+
+// Numeracion inicial opcional del asistente. Se calcula una sola vez por lote.
+function numerarBloqueNuevo(plano, bloque, fila, numero) {
+  if (plano.modoNumeracion !== 'oficial' || !/^[A-Z]{1,4}$/.test(fila) || !/^\d{1,8}$/.test(numero)) {
+    return { motivo: 'usa numeración oficial, de 1 a 4 letras de fila y de 1 a 8 dígitos de butaca' };
+  }
+  const nuevo = copiarPlano(plano);
+  const inicial = [...fila].reduce((n, c) => n * 26 + LETRAS.indexOf(c) + 1, 0);
+  const ocupadas = new Set(Object.values(nuevo.identidadFisica).map(claveEtiquetaFisica));
+  for (let i = 0; i < bloque.filas; i++) for (let j = 0; j < bloque.ancho; j++) {
+    const f = nuevo.identidadFisica[bloque.id + '-' + (i + 1) + '-' + (j + 1)];
+    f.fila = letraDeFila(inicial - 1 + i);
+    f.numero = String(Number(numero) + j).padStart(numero.length, '0');
+    const clave = claveEtiquetaFisica(f);
+    if (ocupadas.has(clave)) return { motivo: 'ya existe la etiqueta ' + f.fila + ' · ' + f.numero + ' en la zona' };
+    ocupadas.add(clave);
+  }
+  return { plano: nuevo };
+}
+
 // Los desplazamientos que se prueban para que un grupo transformado quepa, de menos a
 // mas: primero sin moverlo, luego una celda, luego dos.
 const DESPLAZAMIENTOS_DE_GRUPO = (() => {
@@ -299,7 +395,7 @@ const DESPLAZAMIENTOS_DE_GRUPO = (() => {
 // transformado no cabe donde esta, se prueba desplazarlo **entero** unas celdas, igual que
 // colocarCerca con una sola pieza, para que las distancias entre ellas no cambien.
 // Devuelve { plano, dx, dy } o { motivo } (el de quedarse en su sitio, que es el util).
-function aplicarConfigs(plano, sala, configs) {
+function aplicarConfigs(plano, sala, configs, exacto = false) {
   const ocupadas = celdasOcupadas(new Set(configs.map((c) => c.id)));
   const primerMotivo = (dx, dy) => {
     const destinoOcupado = new Map();
@@ -313,16 +409,15 @@ function aplicarConfigs(plano, sala, configs) {
   };
   let motivo = null;
   for (const { dx, dy } of DESPLAZAMIENTOS_DE_GRUPO) {
+    if (exacto && (dx || dy)) break;
     const fallo = primerMotivo(dx, dy);
     if (fallo) {
       if (!dx && !dy) motivo = fallo;
       continue;
     }
     const nuevo = copiarPlano(plano);
-    for (const c of configs) {
-      const lista = listaDeId(c.id).lista;
-      nuevo[lista] = nuevo[lista].map((p) => (p.id === c.id ? { ...c, x: c.x + dx, y: c.y + dy } : p));
-    }
+    const porId = new Map(configs.map(c => [c.id, { ...c, x: c.x + dx, y: c.y + dy }]));
+    for (const { lista } of LISTAS_DE_PIEZAS) nuevo[lista] = nuevo[lista].map(p => porId.get(p.id) || p);
     return { plano: nuevo, dx, dy };
   }
   return { motivo };

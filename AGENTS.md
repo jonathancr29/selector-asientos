@@ -40,7 +40,7 @@ autónomas es un ejemplo escrito en el archivo, no disponibilidad comercial.
 | `src/operaciones-plano.js` | Bandas, zonas, duplicación, selección y compatibilidad de mesas. |
 | `src/historial.js` | Deshacer y rehacer, con límites de estados y texto retenido. |
 | `src/eventos.js`, `src/exploracion.js` | Motor comercial puro y proyecciones y contornos del visor. |
-| `src/dibujo.js`, `src/interfaz.js`, `src/editor.js`, `src/zonas-editor.js`, `src/boletos-editor.js`, `src/comercio-editor.js`, `src/vistas-editor.js`, `src/persistencia.js` | Fuentes con DOM, después de las seis partes puras. |
+| `src/dibujo.js`, `src/interfaz.js`, `src/editor.js`, `src/zonas-editor.js`, `src/boletos-editor.js`, `src/comercio-editor.js`, `src/vistas-editor.js`, `src/diseno-editor.js`, `src/persistencia.js` | Fuentes con DOM, después de las seis partes puras. |
 | `construir.mjs` | Genera `index.html` y comprueba que esté sincronizado con `--check`. |
 | `src/conector.js`, `integracion/` | API de eventos y entrega generada con HTML/CSS/JS externos para CSP; no editar los archivos generados. |
 | `docs/INTEGRACION_EVENTOS_SINTAQUILLA.md` | Snapshot comercial, API pública, transporte y trabajo pendiente de servidor. |
@@ -113,7 +113,7 @@ publicar».
 
 ## Cómo editar las fuentes y el archivo generado
 
-Edita `src/`, no `index.html`: el generador sobrescribe este último. Las quince fuentes JavaScript
+Edita `src/`, no `index.html`: el generador sobrescribe este último. Las dieciséis fuentes JavaScript
 se concatenan en un único `<script>` clásico, sin `import` ni `export`, para conservar el ámbito y
 el orden de inicialización. `src/exploracion.js` termina en la marca «Fin de la parte sin DOM», que usa
 `pruebas.mjs`. Ejecuta `node construir.mjs` después de cada cambio y confirma con `--check`.
@@ -141,7 +141,7 @@ t = t.replace(de, () => a);   // funcion, nunca cadena
 
 El `<script>` generado une `src/modelo.js`, `src/mapas.js`, `src/operaciones-plano.js`,
 `src/historial.js`, `src/eventos.js` y `src/exploracion.js` antes del DOM. Después une
-`src/dibujo.js`, `src/interfaz.js`, `src/editor.js`, `src/zonas-editor.js`, `src/boletos-editor.js`, `src/comercio-editor.js`, `src/vistas-editor.js`, `src/persistencia.js` y `src/conector.js`,
+`src/dibujo.js`, `src/interfaz.js`, `src/editor.js`, `src/zonas-editor.js`, `src/boletos-editor.js`, `src/comercio-editor.js`, `src/vistas-editor.js`, `src/diseno-editor.js`, `src/persistencia.js` y `src/conector.js`,
 en ese orden. Las funciones puras comparten ámbito clásico; los archivos separan responsabilidades,
 sin importaciones en la aplicación. El generador y las mediciones se ejecutan en Node.
 Dentro de cada fuente, las secciones están separadas por
@@ -221,6 +221,14 @@ comentarios `// ----`.
     `firmaDeEvento` y `motivoCambioDeEvento` en `src/eventos.js`; API y transporte en `src/conector.js`.
 
 ## Reglas que no se deben romper
+
+- **Diseño del recinto.** El lazo usa el centro de cada pieza. Las capas, el portapapeles
+  y las posiciones fijas son transitorios. Fijar una pieza protege de cambios directos y
+  es independiente de bloquear una butaca. Respeta Ctrl+C al escuchar el atajo C de cabeceras.
+  Las sombras no consumen IDs. Al pegar usa la identidad de origen y las colisiones del
+  destino. Valida la serie entera antes de registrar un paso de historial. Alinear y repartir
+  exigen posiciones exactas, sin el desplazamiento de rescate de las transformaciones.
+  El asistente asigna etiquetas iniciales solo en modo oficial y conserva la escena al probarlas.
 
 - **Edición incremental.** Reconstruye `indiceEditor` al generar otra escena y descártalo en
   el visor. Sus listas apuntan a los objetos vigentes. El área conserva el orden del plano
@@ -558,14 +566,11 @@ comentarios `// ----`.
     `aria-label`, `data-tooltip` y el `href` del `<use>`, nunca `textContent` (borraría el icono).
     Un icono de Material Symbols nuevo se añade a `NOTICE`.
   - `tabindex` móvil: una sola parada de tabulación por capa, gestionada en `focusin`.
-  - **Disposición:** `<div class="app">` con el `<aside class="lateral">` de la **sala** a la izquierda
-    (Vista, tipo de sala, Mapa, Columnas, Bandas, Zonas físicas, Leyenda), `<main>` (encabezado, plano,
-    `.barra-estado` y pie) y `<aside id="lateral-configuracion">` con las **piezas** a la derecha
-    (Agregar, Editar, Sala), que `cambiarModo` muestra solo en el editor junto con la clase
-    `editando` de `#app` (tercera columna de la rejilla). En el editor la columna ancha es la izquierda.
-    Del grupo *Mapa* (`#grupo-mapa`) y del panel de la sala (`#panel-bandas`) se encarga tambien
-    `cambiarModo`; el **tipo de sala** se ve en los dos modos, porque es como se cambia de recinto.
-    Los controles se buscan por id: moverlos de grupo no rompe el script.
+  - **Disposición.** En Diseño del recinto el lateral izquierdo contiene Piezas, Plano
+    (`#panel-bandas`) y Archivo (`#grupo-mapa`). El inspector de la derecha se actualiza con
+    `actualizarDiseno`. El tipo de sala se conserva en los dos modos. Mantén los nombres
+    accesibles de los botones de cabecera aunque el panel Archivo esté oculto. Si se enfoca
+    un campo de numeración desde el plano, abre antes el grupo que lo contiene (pasó).
   - **Los textos de ayuda de un grupo van tras un boton de informacion** en su `<summary>`
     (`#info-columnas`, `#info-zonas`): el clic hace `preventDefault` y `stopPropagation`, o abriria y
     cerraria tambien el `<details>`. Es el mismo boton que el del encabezado (`#i-info`).

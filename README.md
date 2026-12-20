@@ -175,7 +175,7 @@ En el modo editor, el panel **Bandas de la sala** lista las bandas con sus contr
 - **− / +:** quita o agrega una fila (bandas de filas) o una fila de alto (zonas de mesas).
 Los botones del panel también son iconos, con el mismo tooltip y `aria-label` que los de la barra:
 subir, bajar, duplicar, eliminar, quitar y agregar fila, ancho de una vertical, moverla, guías de
-fila, y agregar banda de filas, zona de mesas, espacio o franja. En *Mapa* son guardar, exportar,
+fila, y agregar banda de filas, zona de mesas, espacio o franja. En *Archivo* son guardar, exportar,
 importar y eliminar; en *Columnas*, aplicar (✓); en *Otras zonas*, eliminar y agregar zona.
 
 - **Nombre:** es propio de la banda; renombrarlo no cambia la zona ni las etiquetas.
@@ -360,16 +360,16 @@ reasignar los existentes se hace expresamente con *Asignar zona* o el selector d
 De lo más concreto a lo más general, manda:
 
 1. la zona **pintada en esa butaca** (*Asignar zona*, más abajo);
-2. la zona **propia de esa mesa, bloque o butaca suelta**, si se la diste en *Editar*;
+2. la zona **propia de esa mesa, bloque o butaca suelta**, si se la diste en *Propiedades*;
 3. la zona de la **banda** que la contiene y, si hay bandas dentro de bandas, la más interna;
 4. si no cae dentro de ninguna banda con zona, el editor le escribe una y lo dice en el aviso: una
    pieza nunca se guarda sin zona física.
 
-En *Editar*, el selector de zona empieza en **«Hereda: ⟨zona de la banda⟩»**; elegir una
+En *Propiedades*, el selector de zona empieza en **«Hereda: ⟨zona de la banda⟩»**; elegir una
 zona concreta reasigna sus lugares y volver a *Hereda* toma expresamente la zona actual de la región.
 Las piezas nuevas nacen heredando, sin cambiar las pertenencias de las existentes.
 
-**Asignar zona a cada asiento.** El botón **Asignar zona** del grupo *Sala* (como *Bloquear butacas*)
+**Asignar zona a cada asiento.** El botón **Pincel** de *Piezas*
 abre un selector con todas las zonas. Eliges una y haces clic en las butacas, o Enter sobre ellas, para
 asignársela; otro clic la devuelve a su zona de siempre.
 
@@ -496,29 +496,20 @@ La cabecera del editor reúne **Diseño del recinto**, **Zonas y lugares**, el h
 **Vista previa** y **Guardar**. El editor sigue el tema claro u oscuro del dispositivo.
 En **Zonas y lugares** los laterales muestran el catálogo y el inspector de selección.
 En pantallas estrechas las zonas y filas se desplazan horizontalmente sobre el plano,
-y las opciones de destino aparecen debajo. El siguiente esquema corresponde a **Diseño del recinto**.
+y las opciones de destino aparecen debajo.
 
-```
-┌──────────────────┬─────────────────────────┬──────────────┐
-│ Sala (sticky)    │ Selector de asientos  ⓘ │ Piezas       │
-│                  │ Sala de 14 columnas · … │ (sticky,     │
-│ Vista            ├─────────────────────────┤  solo en el  │
-│ Tipo de sala     │                         │  editor)     │
-│ Mapa             │         PLANO           │              │
-│ Columnas       ⓘ │                         │ Agregar      │
-│ Distribución   ⓘ │                         │ Editar       │
-│ Zonas físicas    │                         │              │
-│ Leyenda          ├─────────────────────────┤ Sala         │
-│                  │ Estado y avisos         │              │
-└──────────────────┴─────────────────────────┴──────────────┘
-```
+En **Diseño del recinto** el plano queda entre las herramientas y las propiedades.
 
-- **Lateral izquierdo de diseño.** Incluye el zoom, el **tipo de sala**, *Mapa*,
-  *Columnas*, *Distribución del plano* y *Zonas físicas*. La *Leyenda* va al final. Los grupos *Columnas* y *Distribución del plano*
-  llevan un botón de **información (ⓘ)** junto al título que abre y cierra su explicación.
-- **Lateral derecho (las piezas), solo en el editor:** *Agregar*, *Editar* (acciones, zona, nombre y
-  orientación) y *Sala* (asignar zona, bloquear butacas, escenario, restablecer). Los iconos
-  van en rejilla y su tooltip sale a la derecha.
+- A la izquierda eliges el tipo de sala y alternas entre **Piezas**, **Plano** y **Archivo**.
+  En *Piezas* están la biblioteca, el asistente de filas y los accesos a niveles, sectores y
+  palcos. En *Plano* se configuran las columnas, la distribución y las zonas físicas.
+  En *Archivo* puedes guardar, importar, exportar y restablecer la sala.
+- En el centro se cambia de nivel y se controla el zoom. Al arrastrar una pieza con el plano
+  ampliado, acerca el puntero al borde para desplazar la vista.
+- A la derecha, **Propiedades** muestra las acciones de la selección. Al elegir una banda
+  puedes abrir sus controles en *Plano*. **Capas y ajuste** permite ocultar límites, rótulos,
+  tiradores o guías y activar el ajuste magnético a bordes cercanos. Estas opciones son
+  temporales y no se exportan.
 - **En escritorio (más de 900 px de ancho y 600 px de alto), una sola pantalla:** la página no se
   desplaza. Los laterales, el encabezado y el pie quedan fijos, y el plano llena el hueco que queda,
   así que la sala se ve completa. Lo único que se desplaza es el interior de un lateral cuando su
@@ -546,10 +537,35 @@ y las opciones de destino aparecen debajo. El siguiente esquema corresponde a **
 
 ## Modo editor
 
-Dos modos, con los botones del grupo *Vista* del lateral:
+En **Previsualizar** se eligen butacas como en una compra. En **Editar plano** puedes
+construir el recinto o trabajar con zonas, lugares y boletos.
 
-- **Previsualizar**: el plano como lo ve quien compra. Se eligen butacas.
-- **Editar plano**: se colocan, transforman, agregan y eliminan mesas. Las butacas no se eligen.
+### Construir el recinto
+
+1. En **Piezas**, pulsa una pieza para buscar hueco o arrástrala al plano. La sombra
+   muestra la posición propuesta y avisa si hay una colisión. Esc cancela el arrastre.
+2. Para un bloque personalizado, pulsa **Crear filas a medida**. Elige filas rectas, en
+   curva o diagonales, su cantidad, las butacas por fila, las separaciones y la zona. En
+   curva se configuran radio y apertura. Con numeración oficial puedes indicar la fila y la
+   butaca iniciales, por ejemplo **Z** y **01**. La fila siguiente será **AA**. Si se repite
+   una etiqueta se conserva el formulario para corregirla. En automático se numera por zona.
+3. Selecciona una pieza y ajusta sus coordenadas, medidas y giro en **Propiedades**.
+   **Fijar posición** evita mover, transformar o eliminar directamente la pieza durante
+   el trabajo en ese nivel. Las modificaciones estructurales de las bandas siguen su regla
+   de anclaje. **Bloquear** cambia la disponibilidad física de las butacas.
+4. Para trabajar en grupo usa Ctrl + clic, traza un rectángulo desde el fondo o rodea
+   con **Lazo** el centro de las piezas. Puedes alinear dos o más por el borde izquierdo
+   o superior. Con tres o más, distribuye el espacio horizontal o vertical manteniendo
+   fijos los extremos. En la rejilla puede quedar una celda de diferencia entre huecos.
+5. Usa **Copiar** y **Pegar** (Ctrl+C y Ctrl+V, Cmd en Mac) o el menú del clic derecho
+   para pegar en un punto concreto. **Crear serie** repite la selección de 1 a 50 veces
+   con una separación horizontal o vertical. El escenario es único. Las copias reciben
+   identificadores nuevos. Si una pieza no cabe se rechaza toda la operación. Una serie
+   completa se deshace en un paso.
+
+Las posiciones fijas y el portapapeles son internos y se vacían al cambiar de nivel o
+de sala. Para organizar sectores y palcos abre **Sectores, filas y palcos**. Para crear
+otro piso usa **Administrar niveles**.
 
 ### Las mesas
 
@@ -694,7 +710,7 @@ de la columna «Botón» es el de su tooltip. Cada acción tiene atajo de teclad
 
 ### Deshacer y guardar cambios
 
-En **Mapa** están **Deshacer** y **Rehacer**. También funcionan Ctrl+Z y Ctrl+Mayús+Z
+En la cabecera están **Deshacer** y **Rehacer**. También funcionan Ctrl+Z y Ctrl+Mayús+Z
 (Cmd en Mac), o Ctrl+Y para rehacer. Cada acción confirmada del editor —incluidos los cambios
 de bandas, zonas, piezas y butacas, y **Restablecer sala**— ocupa un paso; una acción rechazada
 no lo ocupa. El historial conserva hasta 50 pasos por tipo de sala durante esta sesión, con

@@ -179,7 +179,7 @@ function actualizarControles() {
     : Boolean(m) && (bloque || suelta || deMesa);
   zona.disabled = !conZona;
   nombre.disabled = varias || !(bloque || forma);
-  const propia = varias ? comun((p) => p.zona || '') : conZona ? m.zona : null;
+  const propia = varias ? comun((p) => p.zona || '') : conZona ? m.zona || '' : null;
   const heredada = varias ? comun((p) => zonaEnCelda(salaActual, p.x, p.y))
     : conZona ? zonaEnCelda(salaActual, m.x, m.y) : null;
   llenarZonasDeFilas(zona, propia || null, { heredada: heredada || null, conMesas: deMesa,
@@ -188,6 +188,7 @@ function actualizarControles() {
     nombre.value = !varias && (bloque || forma) ? m.nombrePropio || '' : '';
     nombre.placeholder = varias ? 'El nombre es de cada pieza' : 'Ej.: Lateral izquierdo';
   }
+  actualizarDiseno();
 }
 
 // Atenua la mesa original (tablero, rotulo y lugares) mientras se arrastra.
@@ -209,10 +210,11 @@ function iniciarArrastreMesa(pieza, e) {
   const grupo = piezasActivas.size > 1 && piezasActivas.has(mesa.id)
     ? [...piezasActivas].map((id) => piezaPorId(id)).filter(Boolean) : [mesa];
   if (grupo.length === 1) marcarActiva(mesa.id);
+  if (hayFijas()) { anunciar('Libera la posición para mover la selección.'); return null; }
   construirSombra(grupo.map((p) => ({ geo: p.geo, dx: p.x - mesa.x, dy: p.y - mesa.y })));
   for (const p of grupo) levantar(p.id, true);
   return {
-    mesa, grupo, pointerId: e.pointerId, x: e.clientX, y: e.clientY, movido: 0, destino: null,
+    mesa, grupo, guias: referenciasDiseno(piezasActivas), pointerId: e.pointerId, x: e.clientX, y: e.clientY, movido: 0, destino: null,
     // En que celda de la mesa se agarro: asi no salta a la esquina del puntero.
     agarre: { dx: agarrada.x - mesa.x, dy: agarrada.y - mesa.y },
     ocupadas: celdasOcupadas(new Set(grupo.map((p) => p.id))),
@@ -224,7 +226,8 @@ function moverSombra(e) {
   a.movido = Math.max(a.movido, Math.abs(e.clientX - a.x) + Math.abs(e.clientY - a.y));
   if (a.movido <= 4) return;   // un clic no es un arrastre
   const c = celdaBajo(e);
-  const x = c.x - a.agarre.dx, y = c.y - a.agarre.dy;
+  desplazarEnBorde(e, moverSombra);
+  const { x, y } = alinearSombra(a.guias, a.mesa.geo, c.x - a.agarre.dx, c.y - a.agarre.dy);
   // Con el plano sin tamaño (oculto) la celda no se puede calcular: nunca se
   // guarda una posicion que no sea un numero.
   if (!Number.isFinite(x) || !Number.isFinite(y)) return;
@@ -248,6 +251,7 @@ function moverSombra(e) {
 }
 
 function terminarArrastreMesa(confirmar) {
+  detenerGuias();
   const a = arrastreMesa;
   arrastreMesa = null;
   sombra.classList.add('oculta');
@@ -274,6 +278,7 @@ function terminarArrastreMesa(confirmar) {
 }
 
 function moverMesaConTeclado(id, flecha) {
+  if (posicionesFijas.has(id) || hayFijas()) return anunciar('Libera la posición para mover la selección.');
   if (piezasActivas.size > 1 && piezasActivas.has(id)) {
     moverPiezasActivas(flecha);
     return;
@@ -686,7 +691,7 @@ const piezasDelPlano = () => [...mesas, ...bloquesFilas, ...formas, ...butacasSu
 // Aplica la marquesina: lo que atrapa pasa a estar seleccionado (o se suma a lo que ya
 // había, con Ctrl). Un marco vacío sin Ctrl deselecciona.
 function aplicarMarco(marco, suma) {
-  const dentro = piezasEnMarco(piezasDelPlano(), marco);
+  const dentro = marco.puntos ? piezasEnLazo(piezasDelPlano(), marco.puntos) : piezasEnMarco(piezasDelPlano(), marco);
   const ids = suma ? [...new Set([...piezasActivas, ...dentro])] : dentro;
   marcarActivas(ids);
   // El foco va a la principal: así las flechas mueven el grupo sin tener que tabular.
@@ -757,6 +762,8 @@ function conTopeDeAforo(cambio) {
 function ejecutarAccion(accion, id = mesaActiva) {
   const pieza = id && piezaPorId(id);
   if (!pieza) return;
+  if (accion !== 'duplicar' && (posicionesFijas.has(id) || hayFijas())) return anunciar('Libera la posición para modificar la pieza.');
+  if (piezasActivas.has('escenario') && piezasActivas.size > 1) return anunciar('Edita el escenario por separado.');
   if (piezasActivas.size > 1 && piezasActivas.has(id)) {
     // Una acción de grupo solo se ofrece si todas la admiten (lo comprueba el panel).
     const todas = [...piezasActivas].map((x) => piezaPorId(x)).filter(Boolean);
@@ -955,7 +962,7 @@ function cambiarModo(nuevo) {
   dibujarTodo();
   actualizarControles();
   anunciar(editando
-    ? 'Modo editor: arrastra las mesas para colocarlas.'
+    ? 'Selecciona una pieza o arrástrala desde la biblioteca.'
     : 'Previsualización: el plano como lo verá quien compra.');
   // La pista y los laterales cambian el hueco del plano: se vuelve a ajustar.
   reencuadrar();
@@ -1000,7 +1007,7 @@ function cambiarHerramienta(nueva) {
     : pintando
     ? 'Asignar zona: elige la zona y haz clic en las butacas. Las marcadas con la palomita ya son de esa zona.'
     : herramienta === 'fisica' ? 'Seleccionar lugares para asignar su pertenencia física; la selección de compra se conserva.'
-    : 'Colocar mesas.');
+    : herramienta === 'numeracion' || herramienta === 'ajustar' ? controlZona('pista').textContent : 'Selecciona una pieza o arrastra sobre el fondo.');
 }
 
 function alternarBloqueo(elemento) {
@@ -1476,6 +1483,7 @@ document.getElementById('eliminar-region').addEventListener('click', () => {
 });
 document.getElementById('formulario-geometria').addEventListener('submit', (e) => {
   e.preventDefault(); const geometria = {};
+  if (posicionesFijas.has(mesaActiva)) return anunciar('Libera la posición para cambiar la geometría.');
   for (const k of Object.keys(geometriaInicial())) geometria[k] = ['tipo','orientacion'].includes(k) ? document.getElementById('geometria-' + k).value : Number(document.getElementById('geometria-' + k).value);
   const valores = { geometria };
   for (const k of ['x','y','giro']) valores[k] = Number(document.getElementById('geometria-' + k).value);
@@ -1498,8 +1506,10 @@ function elegirLugarAjuste(elemento) {
 }
 document.getElementById('formulario-ajuste').addEventListener('submit', (e) => {
   e.preventDefault(); const valores = {};
+  const id = document.getElementById('id-lugar-ajuste').value;
+  if (posicionesFijas.has(porId.get(id)?.bloque)) return anunciar('Libera la posición del bloque para ajustar sus lugares.');
   for (const k of ['dx','dy','giro']) valores[k] = Number(document.getElementById('ajuste-' + k).value);
-  const nuevo = ajustarLugar(planoEditable(), salaActual, document.getElementById('id-lugar-ajuste').value, valores);
+  const nuevo = ajustarLugar(planoEditable(), salaActual, id, valores);
   if (nuevo.motivo) { anunciar('No se aplicó el ajuste: ' + nuevo.motivo); return; }
   planos[tipoActual] = nuevo; regenerar('Ajuste guardado. Viajará y girará con su fila.');
 });
@@ -1542,6 +1552,7 @@ document.getElementById('herramienta-numeracion').addEventListener('click', () =
 function elegirEtiquetaOficial(elemento) {
   const b = porNodo(elemento);
   if (!b) return;
+  controlZona('grupo-numeracion').open = true;
   document.getElementById('id-lugar-oficial').value = b.id;
   document.getElementById('fila-oficial').value = b.grupo?.tipo === 'palco' ? b.grupo.nombre : b.grupo ? b.numeroMesa : b.fila;
   document.getElementById('numero-oficial').value = b.numero;

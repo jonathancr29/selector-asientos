@@ -3210,6 +3210,114 @@ const conLienzo = (api, preparar = (plano) => plano) => {
   return { plano: nuevo, sala: api.generarPlano('mapa-en-blanco', nuevo) };
 };
 
+const lienzoDiseno = (a, puntos) => {
+  const { plano, sala } = conLienzo(a, p => ({ ...p, siguienteButaca:puntos.length + 1,
+    butacasSueltas:puntos.map(([x,y],i) => ({ id:'B' + (i+1), tipo:'butaca', x, y, giro:0 })) }));
+  return { plano:a.sincronizarIdentidad(plano), sala };
+};
+
+test('diseno: el lazo toma centros dentro del poligono concavo en ambos sentidos', () => {
+  const a = cargar();
+  const piezas = [[1,1],[5,1],[1,5],[5,5]].map(([x,y],i) => ({ id:'P'+i, tipo:'forma', forma:'pista', x,y,ancho:2,alto:2 }));
+  const puntos = [[1.5,1.5],[7,1.5],[7,3],[3,3],[3,7],[1.5,7]].map(([x,y]) => ({x,y}));
+  assert.deepEqual(a.piezasEnLazo(piezas,puntos), ['P0','P1','P2']);
+  assert.deepEqual(a.piezasEnLazo(piezas,puntos.reverse()), ['P0','P1','P2']);
+  assert.deepEqual(a.piezasEnLazo(piezas,puntos.slice(0,2)), []);
+  assert.deepEqual(a.piezasEnLazo(piezas,[{x:3,y:1},{x:7,y:1},{x:7,y:3},{x:3,y:3}]), ['P1']);
+});
+
+test('diseno: alinear y repartir por ambos ejes respeta extremos y rechaza choques sin desplazar', () => {
+  const a = cargar();
+  const { plano, sala } = lienzoDiseno(a, [[1,1],[3,2],[10,7],[1,2]]);
+  const original = structuredClone(plano);
+  const ids = ['B3','B1','B2'];
+  const cambiar = (eje, repartir, seleccion=ids) => a.ordenarPiezas(plano, sala, seleccion, eje, repartir);
+  assert.ok(cambiar('x',false).motivo);
+  assert.ok(cambiar('x',true,ids.slice(1)).motivo);
+  assert.ok(cambiar('y',false,['B1','escenario']).motivo);
+  assert.deepEqual(cambiar('y',false).plano.butacasSueltas.map(b => b.y), [1,1,1,2]);
+  assert.deepEqual(cambiar('x',true).plano.butacasSueltas.map(b => b.x), [1,6,10,1]);
+  assert.deepEqual(cambiar('y',true).plano.butacasSueltas.map(b => b.y), [1,4,7,2]);
+  assert.deepEqual(cambiar('x',true,['B1','B2','B4']).plano.butacasSueltas.map(b => b.x), [1,3,10,2]);
+  assert.ok(cambiar('y',true,['B1','B2','B4']).motivo);
+  assert.ok(cambiar('y',false,['B1','B4']).motivo);
+  assert.deepEqual(plano,original);
+});
+
+test('diseno: distribuir piezas de distintos anchos deja huecos iguales', () => {
+  const a = cargar();
+  const { plano, sala } = conLienzo(a, p => ({ ...p, formas:[[1,5],[6,2],[14,1]].map(([x,ancho],i) =>
+    ({id:'P'+(i+1),tipo:'forma',forma:'barra',x,y:1,ancho,alto:1})) }));
+  const resultado = a.ordenarPiezas(plano,sala,['P3','P2','P1'],'x',true);
+  assert.deepEqual(resultado.plano.formas.map(p => p.x), [1,9,14]);
+});
+
+test('diseno: serie y pegado conservan la instantanea, generan IDs y rechazan lotes parciales', () => {
+  const a = cargar();
+  const { plano, sala } = lienzoDiseno(a, [[1,0],[2,1],[9,0]]);
+  const origen = a.copiarPlano(plano);
+  origen.bloqueadas = ['B1'];
+  origen.zonasDeAsiento.B1 = 'general';
+  origen.zonasFisicasConfirmadas.B1 = 'general';
+  origen.identidadFisica.B1.sectorId = 'sector1';
+  origen.identidadFisica.B1.filaId = 'fila1';
+  origen.identidadFisica.B1.numero = '03';
+  origen.butacasSueltas[0].giro = 90;
+  const antes = structuredClone(plano);
+  const serie = (n,eje='x',espacio=1,destino,ids=['B1','B2']) => a.repetirPiezas(plano,sala,origen,ids,n,eje,espacio,destino);
+  const r = serie(2);
+  assert.deepEqual(r.ids,['B4','B5','B6','B7']);
+  assert.deepEqual(r.plano.butacasSueltas.slice(3).map(p=>[p.x,p.y,p.giro]), [[4,0,90],[5,1,0],[7,0,90],[8,1,0]]);
+  assert.deepEqual(r.plano.bloqueadas, ['B4','B6']);
+  assert.equal(r.plano.zonasDeAsiento.B4,'general');
+  assert.equal(r.plano.zonasFisicasConfirmadas.B6,'general');
+  assert.deepEqual(r.plano.identidadFisica.B4, {id:'B4',zona:origen.identidadFisica.B1.zona,nivel:'n1',sectorId:'sector1'});
+  assert.deepEqual(serie(1,'y',2).plano.butacasSueltas.slice(3).map(p=>[p.x,p.y]), [[1,4],[2,5]]);
+  assert.deepEqual(serie(1,'x',0,{x:14,y:5}).plano.butacasSueltas.slice(3).map(p=>[p.x,p.y]), [[14,5],[15,6]]);
+  for (const n of [0,1.5,51]) assert.ok(serie(n).motivo);
+  assert.ok(serie(1,'x',-1).motivo);
+  assert.ok(serie(1,'x',0,{x:1.5,y:2}).motivo);
+  assert.ok(serie(1,'x',0,undefined,['escenario']).motivo);
+  assert.match(serie(4,'x',0).motivo,/copia 4.*choca/);
+  assert.match(serie(4,'y').motivo,/se sale/);
+  origen.butacasSueltas[1].x = 1;
+  origen.butacasSueltas[1].y = 0;
+  assert.match(serie(1).motivo,/choca/);
+  assert.deepEqual(plano,antes);
+});
+
+test('diseno: la serie copia el nombre y reancla los ajustes al ID nuevo sin rebasar el aforo', () => {
+  const a = cargar();
+  const bloque = {id:'F1',tipo:'filas',nombre:'Fondo',x:1,y:0,ancho:2,filas:1,giro:0,geometria:a.geometriaInicial(),
+    ajustes:{'1-1':{id:'F1-1-1',dx:0,dy:0,giro:15}}};
+  const { plano, sala } = conLienzo(a, p => ({...p,bloquesFilas:[bloque],siguienteBloque:2}));
+  const origen = a.sincronizarIdentidad(plano);
+  const repetir = () => a.repetirPiezas(origen,sala,origen,['F1'],1,'x',0);
+  const copia = repetir().plano.bloquesFilas[1];
+  assert.equal(copia.nombre,'Fondo (copia)');
+  assert.deepEqual(copia.ajustes['1-1'],{id:'F2-1-1',dx:0,dy:0,giro:15});
+  assert.equal(origen.bloquesFilas[0].ajustes['1-1'].id,'F1-1-1');
+  a.butacas.length = a.BUTACAS_MAXIMAS;
+  assert.ok(repetir().motivo);
+});
+
+test('diseno: el asistente conserva ceros, pasa de Z a AA y detecta etiquetas duplicadas', () => {
+  const a = cargar();
+  const bloque = { id:'F1', tipo:'filas', ancho:2, filas:2, x:1,y:0,giro:0 };
+  const { plano } = conLienzo(a, p => ({ ...p, bloquesFilas:[bloque] }));
+  const oficial = a.cambiarNumeracion(plano,'oficial');
+  const original = structuredClone(oficial);
+  const numerar = (fila, numero) => a.numerarBloqueNuevo(oficial,bloque,fila,numero);
+  const r = numerar('Z','09');
+  assert.deepEqual(Object.values(r.plano.identidadFisica).map(f=>[f.fila,f.numero]), [['Z','09'],['Z','10'],['AA','09'],['AA','10']]);
+  assert.deepEqual(oficial, original);
+  assert.ok(a.numerarBloqueNuevo(plano,bloque,'A','1').motivo);
+  assert.ok(numerar('1','01').motivo);
+  assert.ok(numerar('A','-1').motivo);
+  oficial.identidadFisica.B7 = { ...oficial.identidadFisica['F1-1-1'], id:'B7', fila:'AA',numero:'10' };
+  assert.match(numerar('Z','09').motivo,/AA · 10/);
+});
+
 test('el mapa en blanco es un lienzo de 20 × 10 sin pasillos, sin escenario y vacio', () => {
   const api = cargar();
   const { plano, sala } = conLienzo(api);
