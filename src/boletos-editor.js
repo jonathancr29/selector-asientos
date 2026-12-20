@@ -129,6 +129,7 @@ function actualizarInspectorBoletos() {
 }
 
 function actualizarCapaBoletos(cambios) {
+  if (revisionEditor && filtroRevision === 'sinBoleto') return cambiarCapaEditor('validacion');
   if (capaEditor !== 'boletos' || !cambios) return cambiarCapaEditor('boletos');
   for (const id of cambios) {
     const b = porId.get(id);

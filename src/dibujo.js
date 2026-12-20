@@ -324,7 +324,7 @@ function dibujarButacas(cambios = null) {
     const simple = pintando && pincelSimple(b);
     const marcada = bloqueando ? b.estado === 'bloqueada' : pintando ? dePincel : elegida;
     const boleto = seleccionando && vistaDeBoletos() ? boletoDeLugar(b) : null;
-    const avisos = seleccionando && !probandoBoletos && revisionEditor?.avisos.get(b.id);
+    const avisos = seleccionando && !probandoBoletos && avisosDeVista(b);
     const inactiva = probandoBoletos ? !boleto : b.accesoGeneral ? false : numerando ? false : bloqueando || pintando ? b.estado === 'ocupada' : !seleccionable;
     const g = cambios ? b.nodo : anteriores.get(b.id) || nodo('g', { role: 'checkbox' });
     if (seleccionando) g.style.setProperty('--zona', colorVistaEditor(b, boleto));

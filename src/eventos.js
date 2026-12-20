@@ -252,6 +252,26 @@ function solicitudDeSeleccionEvento(ids, evento, cantidades = new Map()) {
 }
 
 // ---- Borrador parcial para lugares individuales. Nunca habilita compra ni reservas.
+// Las recomendaciones comerciales nunca forman parte de los errores del catalogo.
+function revisionDeBoletos(plano, lista, borrador) {
+  const niveles = new Map(nivelesDe(plano).map(n => [n.id, new Map()]));
+  const pendientes = new Set();
+  let libres = 0;
+  for (const b of lista) {
+    if (b.estado !== 'libre') continue;
+    libres++;
+    if (borrador.categorias.get(borrador.asignaciones.get(b.id))?.activa) continue;
+    pendientes.add(b.id);
+    const zonasNivel = niveles.get(b.nivel);
+    if (!zonasNivel.has(b.zona)) zonasNivel.set(b.zona, {
+      clave: JSON.stringify(['sinBoleto', b.nivel, b.zona]), tipo: 'sinBoleto',
+      nivel: b.nivel, zona: b.zona, ids: new Set(),
+    });
+    zonasNivel.get(b.zona).ids.add(b.id);
+  }
+  return { libres, pendientes, lotes: [...niveles.values()].flatMap(grupos => [...grupos.values()]) };
+}
+
 function leerBorradorBoletos(dato, revision, lugares) {
   const e = dato?.evento;
   if (dato?.formato !== 'sintaquilla/borrador-boletos' || dato.version !== 1 ||

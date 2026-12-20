@@ -2,6 +2,7 @@
 let capaEditor = 'zonas';
 let numerosEditor = null;
 let revisionEditor = null;
+let filtroRevision = '';
 let loteActivo = null;
 let realceActivo = false;
 const vistaDeBoletos = () => capaEditor === 'boletos' || probandoBoletos;
@@ -15,9 +16,11 @@ const clavesVista = {
   },
   validacion: {
     correcto: ['Sin avisos', '#288576'], pendiente: ['Por confirmar', '#ba700d'], conflicto: ['Conflicto', '#ce4153'],
+    sinBoleto: ['Sin boleto', '#7051c3'], asignado: ['Con boleto', '#288576'], excluido: ['Ocupados o bloqueados', '#687489'],
   },
 };
 const motivosRevision = {
+  sinBoleto: ['Sin boleto', 'Elige un tipo para los lugares libres. La asignación se guarda en el borrador del evento.'],
   pendiente: ['Zona por confirmar', 'Comprueba que la zona indica la ubicación física de todos estos lugares, independientemente del precio.'],
   mixta: ['Grupo en varias zonas', 'Asigna una sola zona a los lugares del grupo. Los ocupados se conservan.'],
   provisional: ['Nombre provisional', 'Elige un nombre definitivo para esta zona.'],
@@ -27,10 +30,18 @@ const motivosRevision = {
   repetida: ['Etiqueta repetida', 'Revisa la zona y la numeración de estos lugares en Diseño del recinto.'],
 };
 
+function avisosDeVista(b) {
+  if (!revisionEditor) return null;
+  if (filtroRevision !== 'sinBoleto') return revisionEditor.avisos.get(b.id);
+  return revisionEditor.boletos.pendientes.has(b.id) ? ['sinBoleto'] : null;
+}
+
 function claveVistaEditor(b) {
   if (capaEditor === 'estructura') return b.grupo ? (b.grupo.tipo === 'palco' ? 'palco' : 'mesa')
     : b.sectorFisico ? 'sector' : 'fila';
   if (capaEditor === 'disponibilidad') return b.estado;
+  if (filtroRevision === 'sinBoleto') return b.estado !== 'libre' ? 'excluido'
+    : revisionEditor.boletos.pendientes.has(b.id) ? 'sinBoleto' : 'asignado';
   const avisos = revisionEditor.avisos.get(b.id);
   if (!avisos) return 'correcto';
   return avisos.size === 1 && avisos.has('pendiente') ? 'pendiente' : 'conflicto';
@@ -59,6 +70,13 @@ function prepararVistaEditor(activo) {
     controlZona('revision-editor').hidden = true;
   }
   revisionEditor = capaEditor === 'validacion' ? revisionDeLugares(planoEditable(), butacas) : null;
+  if (revisionEditor) {
+    revisionEditor.boletos = revisionDeBoletos(planoEditable(), butacas, borradorBoletos);
+    if ((filtroRevision === 'error' && !revisionEditor.errores) ||
+        (filtroRevision === 'pendiente' && !revisionEditor.advertencias)) filtroRevision = '';
+  } else filtroRevision = '';
+  controlZona('resultado-revision').hidden = true;
+  controlZona('salida-revision').hidden = true;
   loteActivo = null;
   controlZona('detalle-revision').hidden = true;
 }
@@ -160,16 +178,43 @@ function realzarLugares(encuadrar) {
 controlZona('enfocar-lugares').onclick = () => realzarLugares(true);
 
 // ---- Revision de todos los pisos. La clave permite reencontrar el lote tras cambiar nivel.
+function lotesVisibles() {
+  const { lotes, boletos } = revisionEditor;
+  if (filtroRevision === 'sinBoleto') return boletos.lotes;
+  if (!filtroRevision) return [...lotes].sort((a, b) => Number(a.tipo === 'pendiente') - Number(b.tipo === 'pendiente'));
+  return lotes.filter(l => (l.tipo === 'pendiente') === (filtroRevision === 'pendiente'));
+}
+
 function dibujarRevision() {
-  const { lotes, avisos } = revisionEditor;
-  const utilizables = butacas.filter(b => b.estado !== 'bloqueada').length;
-  controlZona('resumen-revision').textContent = plural(butacas.length, 'lugar', 'lugares') + ' · ' + utilizables +
-    ' utilizables. ' + (avisos.size ? plural(avisos.size, 'lugar por revisar', 'lugares por revisar') + '.' : 'Sin avisos de zonas ni etiquetas.');
+  const { avisos, utilizables, errores, advertencias, boletos } = revisionEditor;
+  const niveles = new Map(salaActual.niveles.map(n => [n.id, n.nombre]));
+  const estado = controlZona('estado-revision');
+  estado.dataset.estado = errores ? 'error' : advertencias ? 'pendiente' : 'listo';
+  estado.textContent = errores ? 'Hay conflictos físicos' : advertencias ? 'Falta confirmar zonas' : 'Zonas y etiquetas en orden';
+  controlZona('resumen-revision').textContent = [
+    plural(butacas.length, 'lugar', 'lugares'), utilizables + ' utilizables',
+    plural(Object.keys(zonas).length, 'zona', 'zonas'), plural(niveles.size, 'nivel', 'niveles'),
+  ].join(' · ') + '. ' + (avisos.size ? plural(avisos.size, 'lugar por revisar', 'lugares por revisar') + '.' : 'Sin avisos físicos.');
+  const cantidades = { error: errores, pendiente: advertencias, sinBoleto: boletos.lotes.length };
+  for (const boton of controlZona('filtros-revision').children) {
+    const filtro = boton.dataset.filtro;
+    boton.querySelector('strong').textContent = cantidades[filtro];
+    boton.setAttribute('aria-pressed', String(filtroRevision === filtro));
+    boton.disabled = !cantidades[filtro] && filtro !== 'sinBoleto';
+  }
+  const comercial = filtroRevision === 'sinBoleto';
+  const { evento } = borradorBoletos;
+  const nombre = evento.nombre + (evento.id === 'demo_jazz' ? ' (ejemplo)' : '');
+  controlZona('criterio-revision').textContent = comercial
+    ? nombre + ' · ' + boletos.pendientes.size + ' de ' + boletos.libres + ' libres sin boleto. No impide congelar el recinto.'
+    : (avisos.size ? 'Resuelve los errores y confirma las advertencias antes de exportar. ' : '') +
+      nombre + ' · ' + boletos.pendientes.size + ' sin boleto.';
   const lista = controlZona('lotes-revision');
   lista.replaceChildren();
-  const niveles = new Map(salaActual.niveles.map(n => [n.id, n.nombre]));
+  const lotes = lotesVisibles();
   for (const lote of lotes) {
     const boton = document.createElement('button');
+    boton.dataset.tipo = comercial ? 'sinBoleto' : lote.tipo === 'pendiente' ? 'pendiente' : 'error';
     boton.setAttribute('aria-pressed', String(loteActivo === lote));
     const texto = document.createElement('strong');
     texto.textContent = motivosRevision[lote.tipo][0] + ' · ' + lote.ids.size;
@@ -182,18 +227,32 @@ function dibujarRevision() {
   controlZona('siguiente-revision').hidden = !lotes.length;
 }
 
+for (const boton of controlZona('filtros-revision').children) {
+  boton.onclick = () => {
+    if (!revisionEditor || probandoBoletos) return;
+    const anterior = filtroRevision;
+    filtroRevision = anterior === boton.dataset.filtro ? '' : boton.dataset.filtro;
+    quitarRealceEditor();
+    editandoBoletos = filtroRevision === 'sinBoleto';
+    actualizarControlesBoletos();
+    actualizarInspectorZonas();
+    actualizarVistaEditor();
+    if (anterior === 'sinBoleto' || filtroRevision === 'sinBoleto') dibujarButacas();
+    anunciar(controlZona('criterio-revision').textContent);
+  };
+}
+
 function revisarLote(lote) {
   if (!revisionEditor || probandoBoletos) return;
   if (salaActual.nivel !== lote.nivel) cambiarNivelVista(lote.nivel);
-  const actual = revisionEditor.lotes.find(l => l.clave === lote.clave);
+  const lotes = lotesVisibles();
+  const actual = lotes.find(l => l.clave === lote.clave);
   if (!actual || actual.nivel !== salaActual.nivel) return;
-  if (editandoBoletos) {
-    editandoBoletos = false;
-    actualizarControlesBoletos();
-  }
+  editandoBoletos = actual.tipo === 'sinBoleto';
+  actualizarControlesBoletos();
   seleccionarLugares([...actual.ids].map(id => porId.get(id)));
   loteActivo = actual;
-  const boton = controlZona('lotes-revision').children[revisionEditor.lotes.indexOf(actual)];
+  const boton = controlZona('lotes-revision').children[lotes.indexOf(actual)];
   boton.setAttribute('aria-pressed', 'true');
   boton.focus({ preventScroll: true });
   boton.scrollIntoView({ block: 'nearest' });
@@ -203,14 +262,41 @@ function revisarLote(lote) {
   controlZona('ayuda-revision').textContent = ayuda;
   controlZona('aceptar-revision').hidden = actual.tipo !== 'pendiente';
   controlZona('renombrar-revision').hidden = !['nombre', 'provisional', 'sinNombre'].includes(actual.tipo);
+  controlZona('unificar-revision').hidden = actual.tipo !== 'mixta';
+  controlZona('boleto-revision').hidden = !editandoBoletos;
+  const etiqueta = ['repetida', 'incompleta'].includes(actual.tipo);
+  controlZona('numerar-revision').hidden = !etiqueta;
+  controlZona('lugar-revision').hidden = !etiqueta;
+  const selector = controlZona('id-revision');
+  selector.replaceChildren();
+  if (etiqueta) for (const id of actual.ids) selector.append(new Option(id + ' · ' + etiquetaDe(porId.get(id)), id));
   realzarLugares(true);
   if (matchMedia('(max-width: 900px)').matches) controlZona('capas-editor').scrollIntoView({ block: 'start' });
-  anunciar('Revisando ' + plural(actual.ids.size, 'lugar', 'lugares') + '. Ajusta el plano para volver al encuadre completo.');
+  anunciar('Revisando ' + plural(actual.ids.size, 'lugar', 'lugares') + '. ' + ayuda);
 }
 
 controlZona('siguiente-revision').onclick = () => {
-  const { lotes } = revisionEditor;
-  revisarLote(lotes[(lotes.indexOf(loteActivo) + 1) % lotes.length]);
+  const lotes = lotesVisibles();
+  if (lotes.length) revisarLote(lotes[(lotes.indexOf(loteActivo) + 1) % lotes.length]);
+};
+controlZona('unificar-revision').onclick = () => {
+  const destinos = controlZona('zonas-destino');
+  (destinos.querySelector(':checked') || destinos.querySelector('input')).focus();
+  anunciar('Elige una zona para todo el grupo y pulsa Asignar zona.');
+};
+controlZona('boleto-revision').onclick = () => controlZona('tipos-boleto').querySelector(':checked').focus();
+controlZona('numerar-revision').onclick = () => {
+  const id = controlZona('id-revision').value;
+  if (!loteActivo?.ids.has(id)) return;
+  const oficial = planoEditable().modoNumeracion === 'oficial';
+  abrirSeccionEditor(oficial ? 'numeracion' : 'mesas');
+  controlZona('modo-numeracion').closest('details').open = true;
+  encuadrarLugares([porId.get(id)]);
+  if (oficial) elegirEtiquetaOficial(porId.get(id).nodo);
+  else {
+    controlZona('modo-numeracion').focus();
+    anunciar('Revisa la distribución o elige numeración oficial para corregir la etiqueta de ' + id + '.');
+  }
 };
 controlZona('renombrar-revision').onclick = () => abrirDialogoZona(loteActivo.zona);
 controlZona('aceptar-revision').onclick = () => {

@@ -4,9 +4,22 @@ Cambios notables del proyecto, del más reciente al más antiguo. El formato sig
 [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/). El proyecto aún no usa números de
 versión: cada entrada se identifica por fecha y pull request.
 
-## Sin publicar — Rendimiento e historial del editor
+## Sin publicar — Centro de validación del editor
 
-Rama `claude/rendimiento-editor`.
+Rama `claude/centro-validacion`.
+
+- **Validación** resume todos los niveles y separa errores físicos, confirmaciones pendientes
+  y recomendaciones de boletos. Los grupos llevan al nivel y al control de corrección.
+- La vista previa compara la numeración antes y después de asignar o crear una zona,
+  incluidos los cambios fuera de la selección. Se calcula al desplegarla.
+- **Comprobar recinto** valida sin descargar. Cada exportación de catálogo y congelación
+  vuelve a validar y abre la revisión si hay problemas. Los boletos pendientes del evento
+  quedan fuera de estas comprobaciones físicas.
+
+## 2026-12-19 — PR #74: Rendimiento e historial del editor
+
+[PR #74](https://github.com/jonathancr29/selector-asientos/pull/74), fusionado en `main` con el
+commit `5b49073`.
 
 - El pincel actualiza el realce de las zonas afectadas. Las asignaciones simples por
   lugar y por lote conservan la escena y renumeran las filas de origen y destino.
