@@ -577,7 +577,7 @@
 .en-zonas .pestanas-niveles button[aria-selected=true] { background: var(--fondo-panel); border-color: var(--borde); color: var(--texto); }
 .en-zonas .lienzo { border: none; border-radius: 0; }
 .en-zonas #catalogo-editor, .en-zonas #inspector-editor { display: flex; flex-direction: column; min-height: 100%; gap: 14px; padding: 4px; }
-.en-zonas #zoom-editor { display: flex; align-items: center; background: var(--fondo-panel); box-shadow: 0 2px 8px #1b34541a;
+.editando #zoom-editor { display: flex; align-items: center; background: var(--fondo-panel); box-shadow: 0 2px 8px #1b34541a;
   border: 1px solid var(--borde); border-radius: 9px; order: 1; margin-left: auto; }
 #zoom-editor button, #limpiar-lugares { padding: 4px; width: 34px; font-size: 19px; border: 0; }
 #escala-editor { font-size: 12px; min-width: 40px; text-align: center; }
@@ -634,6 +634,76 @@ dialog.interfaz-zonas form > div, #paleta-editor { display: flex; justify-conten
   #estado-revision[data-estado=pendiente] { background: #483a22; color: #ffd781; }
   .en-zonas #plano .butaca { color: color-mix(in srgb, var(--zona), white 18%); }
 }
+/* ---- Diseno del recinto: biblioteca, lienzo e inspector ---- */
+#secciones-diseno, #biblioteca-diseno, #indicador-diseno { display: none; }
+#herramientas-editor [hidden], #biblioteca-diseno [hidden], #asistente-diseno [hidden] { display: none; }
+.editando:not(.en-zonas) { grid-template-columns: clamp(252px, 21vw, 312px) minmax(0, 1fr) clamp(270px, 23vw, 342px); }
+.editando:not(.en-zonas) :is(#vista-inicial,#leyenda-inicial,#numeros-editor,.titulo h1,#aforo) { display: none; }
+.editando:not(.en-zonas) .encabezado { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap-reverse; gap: 6px; }
+.editando:not(.en-zonas) .titulo { order: 1; margin: 0; }
+.editando:not(.en-zonas) #indicador-diseno { display: inline-block; font-size: 12px; color: var(--realce);
+  background: var(--realce-velo); padding: 6px 10px; border-radius: 7px; }
+.editando:not(.en-zonas) .lienzo { border: none; border-radius: 0; }
+.editando:not(.en-zonas) #secciones-diseno { display: flex; margin: 12px 0 17px; }
+.editando:not(.en-zonas) [data-panel="biblioteca-diseno"] #biblioteca-diseno { display: block; }
+.editando [data-panel]:not([data-panel="panel-bandas"]) #panel-bandas,
+.editando [data-panel]:not([data-panel="grupo-mapa"]) #grupo-mapa { display: none; }
+.editando:not(.en-zonas) .lateral { padding: 16px; }
+#secciones-diseno button { padding-inline: 4px; }
+#biblioteca-diseno h2 { margin: 16px 0 8px; font-size: 14px; letter-spacing: -.2px; }
+#biblioteca-diseno .pista { margin: 0 0 10px; font-size: 12px; line-height: 1.5; }
+.biblioteca, .modos-diseno, .acciones-diseno, .opciones-diseno, .campos-diseno,
+dialog.interfaz-zonas form > .campos-diseno { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 7px; }
+.editando .lateral :is(.biblioteca,.modos-diseno,.acciones-diseno) button:not([hidden]) {
+  display: flex; align-items: center; justify-content: center; min-width: 0; width: 100%; height: auto;
+  min-height: 36px; border-radius: 8px; padding: 6px 4px; font-size: 12px; gap: 5px; white-space: normal; }
+.editando .lateral .biblioteca button.icono { flex-direction: column; min-height: 59px; touch-action: none; cursor: grab; }
+.editando .lateral .biblioteca button.icono:active { cursor: grabbing; }
+.biblioteca .ico { width: 25px; height: 25px; color: var(--realce); }
+.editando .lateral .biblioteca button:hover { border-color: var(--realce); }
+.accesos-diseno, #sin-piezas:not([hidden]) { display: grid; gap: 7px; margin: 12px 0; }
+.editando .lateral .modos-diseno button[aria-pressed=true], .acciones-diseno button[aria-pressed=true] {
+  color: var(--realce); background: var(--realce-velo); border-color: var(--realce); font-weight: 600; }
+.editando .grupo > summary { color: var(--texto); padding: 8px 0; font-size: 13px; }
+.editando .numeracion-oficial input[type=checkbox] { width: auto; min-height: 0; }
+.editando .numeracion-oficial input, .editando .numeracion-oficial select { min-width: 0; }
+.editando .numeracion-oficial .herramientas { flex-wrap: wrap; }
+.editando .fila-campo input { min-width: 0; flex: 1; }
+.editando .fila-campo label { flex-basis: 105px; }
+.editando .banda select, .editando #nombre-mapa { max-width: 100%; }
+.editando .banda > ol { min-width: 0; margin-left: 5px; padding-left: 6px; }
+.propiedades-diseno .titulo-seleccion { margin-bottom: 12px; }
+#limpiar-piezas { min-height: 28px; padding: 2px 8px; }
+.editando #mesa-activa { padding: 10px; background: var(--realce-velo); color: var(--realce);
+  font-size: 13px; line-height: 1.5; white-space: normal; overflow-wrap: anywhere; border-radius: 8px; }
+#resumen-diseno { padding: 12px 0; border-block: 1px solid var(--borde-suave); color: var(--texto-apagado); font-size: 12px; }
+#herramientas-editor .grupo { margin: 0; }
+.opciones-diseno { margin: 6px 0; font-size: 12px; color: var(--texto-tenue); }
+.opciones-diseno label:last-child { grid-column: 1/-1; }
+.opciones-diseno input, .editando input[type=checkbox] { vertical-align: middle; accent-color: var(--acento); }
+.campos-diseno { align-items: end; }
+.campos-diseno label { min-width: 0; color: var(--texto-tenue); font-size: 12px; }
+.campos-diseno input, .campos-diseno button, .campos-diseno select {
+  display: block; width: 100%; min-width: 0; min-height: 34px; margin-top: 5px; padding: 5px 8px;
+  font: inherit; color: var(--texto); background: var(--fondo-control); border: 1px solid var(--borde); border-radius: 7px; }
+.campos-diseno button { background: var(--acento); color: white; cursor: pointer; font-size: 13px; }
+.campos-diseno :disabled { opacity: .55; }
+#datos-pieza > div, #posicion-diseno { margin: 10px 0; }
+#posicion-diseno button { grid-column: 1 / -1; }
+#datos-pieza .campo .solo-lector { position: static; width: auto; height: auto; }
+#datos-pieza .campo .ico { display: none; }
+#datos-pieza .campo { flex-basis: 54px; }
+#datos-pieza .campo-ancho :is(input,select) { min-width: 0; }
+.editando #datos-pieza .campo-ancho .campo span { clip-path: none; position: static; }
+#datos-pieza [data-accion=eliminar], #menu-diseno [data-menu=eliminar] { color: var(--rojo); }
+#menu-diseno:not([hidden]) { position: fixed; z-index: 20; padding: 5px; display: grid; min-width: 165px;
+  border-radius: 9px; background: var(--fondo-panel); border: 1px solid var(--borde); box-shadow: 0 6px 24px #10255238; }
+#menu-diseno button { border: none; justify-content: flex-start; }
+.editando:not(.en-zonas).sin-limites :is(.limite-banda,.limite-vertical),
+.editando:not(.en-zonas).sin-rotulos :is(#subtitulos,#muebles .rotulo),
+.editando:not(.en-zonas).sin-tiradores #tiradores { display: none; }
+.guias-diseno, .lazo-diseno { pointer-events: none; stroke: var(--realce); stroke-width: .45; stroke-dasharray: 2 1; }
+.lazo-diseno { fill: var(--acento); fill-opacity: .15; }
 @media (max-width: 1100px) {
   .editando .cabecera-editor { padding: 10px; gap: 6px; }
   .editando .lateral { padding: 12px; }
@@ -642,6 +712,16 @@ dialog.interfaz-zonas form > div, #paleta-editor { display: flex; justify-conten
 }
 @media (max-width: 900px) {
   .editando .cabecera-editor { flex-wrap: wrap; }
+  .editando:not(.en-zonas) .lateral { padding: 12px; margin: 0; }
+  .editando:not(.en-zonas) .lienzo #plano { height: 52dvh; }
+  .editando:not(.en-zonas) .barra-estado { position: static; }
+  #biblioteca-diseno .biblioteca, .accesos-diseno { display: flex; flex-wrap: nowrap; overflow-x: auto; }
+  #biblioteca-diseno .biblioteca button, .accesos-diseno button { flex: none; width: auto; min-width: 94px; }
+  #biblioteca-diseno .modos-diseno:first-of-type { grid-template-columns: repeat(4, minmax(0,1fr)); gap: 3px; }
+  #biblioteca-diseno .modos-diseno:first-of-type button { flex-direction: column; }
+  #biblioteca-diseno h2, #biblioteca-diseno .pista { display: none; }
+  .editando:not(.en-zonas) #secciones-diseno { margin: 6px 0; }
+  #biblioteca-diseno .biblioteca button { touch-action: pan-x; }
   .cabecera-editor nav { order: 1; width: 100%; justify-content: center; }
   #recinto-editor { display: none; }
   #historial-editor { margin-left: auto; }

@@ -4,9 +4,21 @@ Cambios notables del proyecto, del más reciente al más antiguo. El formato sig
 [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/). El proyecto aún no usa números de
 versión: cada entrada se identifica por fecha y pull request.
 
-## Sin publicar — Configuración comercial de boletos
+## Sin publicar — Diseño del recinto
 
-Rama `claude/configuracion-comercial`.
+Rama `claude/diseno-recinto`.
+
+- Biblioteca de piezas con clic y arrastre, paneles Plano y Archivo, inspector de
+  propiedades, capas, guías, ajuste magnético y desplazamiento al borde con zoom.
+- Selección por lazo, posiciones fijas, alineación, distribución, copia y pegado,
+  menú contextual y series con separación. Cada lote se valida y se deshace en un paso.
+- Asistente de filas rectas, curvas y diagonales con zona, separación y etiquetas
+  iniciales para numeración oficial.
+
+## 2026-12-20 — PR #76: Configuración comercial de boletos
+
+[PR #76](https://github.com/jonathancr29/selector-asientos/pull/76), fusionado en `main` con el
+commit `f50b6ea`.
 
 - Edición de evento, tipos, precios en MXN y sustituciones con historial propio. Selección
   por tipo y exclusión desde la leyenda.

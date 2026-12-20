@@ -61,6 +61,7 @@ function prepararBoletos(activo) {
 function actualizarControlesBoletos() {
   controlZona('app').classList.toggle('prueba-boletos', probandoBoletos);
   controlZona('guardar-editor').textContent = editandoBoletos ? 'Descargar boletos' : 'Guardar';
+  controlZona('guardar-editor').setAttribute('aria-label', editandoBoletos ? 'Descargar boletos' : 'Guardar el mapa');
   controlZona('historial-editor').setAttribute('aria-label', editandoBoletos ? 'Historial de boletos' : 'Historial del plano');
   controlZona('editar-boletos').setAttribute('aria-pressed', String(editandoBoletos));
   controlZona('editar-zonas').setAttribute('aria-pressed', String(!editandoBoletos));

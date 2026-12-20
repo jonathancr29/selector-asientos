@@ -94,8 +94,47 @@
     </div>
     <button id="vista-editor"><svg class="ico" aria-hidden="true"><use href="#i-ver"></use></svg>Vista previa</button>
     <button id="volver-boletos" hidden>← Volver al editor</button>
-    <button id="guardar-editor" class="primario">Guardar</button>
+    <button id="guardar-editor" class="primario" aria-label="Guardar el mapa">Guardar</button>
   </header>
+  <dialog id="asistente-diseno" class="interfaz-zonas" aria-labelledby="titulo-filas">
+    <form id="form-filas">
+      <h2 id="titulo-filas">Crear bloque de butacas</h2>
+      <div class="campos-diseno">
+        <label>Filas<input id="filas-cantidad" type="number" min="1" value="2" required autofocus></label>
+        <label>Butacas por fila<input id="filas-ancho" type="number" min="1" value="5" required></label>
+        <label>Distribución<select id="filas-forma"><option value="recta">Recta</option><option value="arco">Curva</option><option value="diagonal">Diagonal</option></select></label>
+        <label>Zona física<select id="filas-zona"></select></label>
+        <label>Entre butacas<input id="filas-paso" type="number" min="1" max="10" step="0.1" value="1.5" required></label>
+        <label>Entre filas<input id="filas-distancia" type="number" min="1" max="10" step="0.1" value="1.5" required></label>
+        <label>Radio<input id="filas-radio" type="number" min="1" max="300" step="0.1" value="7" required></label>
+        <label>Apertura (°)<input id="filas-apertura" type="number" min="1" max="330" step="0.1" value="45" required></label>
+        <label>Giro (°)<input id="filas-giro" type="number" min="0" max="359.9" step="0.1" value="30" required></label>
+        <label>Primera fila<input id="filas-inicio" maxlength="4" value="A" required></label>
+        <label>Primer número<input id="filas-numero" inputmode="numeric" maxlength="8" value="1" required></label>
+      </div>
+      <p id="ayuda-filas"></p>
+      <strong id="total-filas" role="status"></strong>
+      <p id="error-filas" role="alert" hidden></p>
+      <div><button type="button" id="cancelar-filas">Cancelar</button><button class="primario">Crear bloque</button></div>
+    </form>
+  </dialog>
+  <dialog id="dialogo-serie" class="interfaz-zonas" aria-labelledby="titulo-serie">
+    <form id="form-serie">
+      <h2 id="titulo-serie">Crear serie</h2>
+      <label>Dirección<select id="serie-eje"><option value="x">A la derecha</option><option value="y">Hacia abajo</option></select></label>
+      <div class="campos-diseno">
+        <label>Copias<input id="serie-copias" type="number" value="2" min="1" max="50" required autofocus></label>
+        <label>Celdas de separación<input id="serie-espacio" type="number" value="1" min="0" required></label>
+      </div>
+      <p id="error-serie" role="alert" hidden></p>
+      <div><button type="button" id="cancelar-serie">Cancelar</button><button class="primario">Crear copias</button></div>
+    </form>
+  </dialog>
+  <div id="menu-diseno" hidden class="interfaz-zonas" role="group" aria-label="Acciones de diseño">
+    <button data-menu="copiar">Copiar</button><button data-menu="pegar">Pegar aquí</button>
+    <button data-menu="duplicar">Duplicar</button><button data-menu="serie">Crear serie</button>
+    <button data-menu="fijar">Fijar posición</button><button data-menu="eliminar">Eliminar</button>
+  </div>
   <dialog id="dialogo-evento" class="interfaz-zonas" aria-labelledby="titulo-evento">
     <form id="form-evento">
       <h2 id="titulo-evento">Configurar evento</h2>
@@ -174,7 +213,7 @@
         <span id="cobertura-boletos" hidden></span>
       </div>
     </section>
-    <details class="grupo" open>
+    <details class="grupo" open id="vista-inicial">
       <summary>Vista</summary>
       <!-- Botones de icono: sin title (algunos lectores lo anuncian en lugar de aria-label);
            el nombre visible va en data-tooltip. -->
@@ -191,8 +230,48 @@
       <label class="campo" for="tipo-sala" data-tooltip="Tipo de sala"><svg class="ico" aria-hidden="true" focusable="false"><use href="#i-sala"></use></svg><span class="solo-lector">Tipo de sala</span></label>
       <select id="tipo-sala"></select>
     </div>
+    <nav id="secciones-diseno" class="interfaz-zonas selector-editor" aria-label="Herramientas de diseño">
+      <button aria-pressed="true" aria-controls="biblioteca-diseno">Piezas</button>
+      <button aria-pressed="false" aria-controls="panel-bandas">Plano</button>
+      <button aria-pressed="false" aria-controls="grupo-mapa">Archivo</button>
+    </nav>
+    <section id="biblioteca-diseno" aria-label="Biblioteca de piezas">
+      <h2>Herramientas</h2>
+      <div class="modos-diseno herramientas">
+        <button id="seleccionar-diseno" aria-pressed="true"><svg class="ico" aria-hidden="true" viewBox="0 0 24 24"><path d="M4 3l17 11-8 1-4 7z"/></svg>Seleccionar</button>
+        <button id="lazo-diseno" aria-pressed="false"><svg class="ico" aria-hidden="true" viewBox="0 0 24 24"><path d="M8 15C-2 12 4 3 12 3s15 10 1 13c-9 1-7-5-3-4 6 2 1 9-4 9" stroke="currentColor" fill="none" stroke-width="2"/></svg>Lazo</button>
+        <button type="button" class="icono" id="herramienta-zona" aria-pressed="false" aria-label="Asignar zona a butacas" data-tooltip="Asignar zona"><svg class="ico" aria-hidden="true" focusable="false"><use href="#i-zona"></use></svg><span>Pincel</span></button>
+        <button type="button" class="icono" id="herramienta-bloquear" aria-pressed="false" aria-label="Bloquear butacas" data-tooltip="Bloquear butacas"><svg class="ico" aria-hidden="true" focusable="false"><use href="#i-bloquear"></use></svg><span>Bloquear</span></button>
+      </div>
+        <!-- Solo con «Asignar zona»: la zona con la que se pinta cada butaca al tocarla. -->
+        <div class="herramientas campo-ancho" id="pincel-zona" hidden>
+          <label class="campo" for="zona-pincel" data-tooltip="Zona a asignar"><svg class="ico" aria-hidden="true" focusable="false"><use href="#i-zona"></use></svg><span class="solo-lector">Zona a asignar</span></label>
+          <select id="zona-pincel"></select>
+        </div>
+      <h2>Agregar al plano</h2>
+      <p class="pista">Haz clic para buscar espacio o arrastra al plano.</p>
+      <div class="herramientas biblioteca">
+        <button data-crear="bloque" type="button" class="icono" id="agregar-bloque" aria-label="Bloque de filas: 5 butacas por fila y 2 filas" data-tooltip="Bloque de filas"><svg class="ico" aria-hidden="true" focusable="false"><use href="#i-bloque"></use></svg><span>Bloque de filas</span></button>
+        <button data-crear="butaca" type="button" class="icono" id="agregar-butaca" aria-label="Butaca suelta: una butaca con la zona de su banda" data-tooltip="Butaca suelta"><svg class="ico" aria-hidden="true" focusable="false"><use href="#i-butaca"></use></svg><span>Butaca</span></button>
+        <button data-crear="lados" type="button" class="icono" id="agregar-lados" aria-label="Lados: mesa de largo 2, dos lugares por lado" data-tooltip="Mesa de lados"><svg class="ico" aria-hidden="true" focusable="false"><use href="#i-mesa-lados"></use></svg><span>Mesa de lados</span></button>
+        <button data-crear="cruz" type="button" class="icono" id="agregar-cruz" aria-label="Cruz: mesa de largo 1, un lugar por lado y cabeceras" data-tooltip="Mesa en cruz"><svg class="ico" aria-hidden="true" focusable="false"><use href="#i-mesa-cruz"></use></svg><span>Mesa en cruz</span></button>
+        <button data-crear="barra" type="button" class="icono" id="agregar-barra" aria-label="Un lado: mesa de largo 4 con lugares en un solo lado" data-tooltip="Mesa de un lado"><svg class="ico" aria-hidden="true" focusable="false"><use href="#i-mesa-un-lado"></use></svg><span>Mesa de un lado</span></button>
+        <button data-crear="redonda" type="button" class="icono" id="agregar-redonda" aria-label="Mesa redonda: 8 lugares alrededor" data-tooltip="Mesa redonda"><svg class="ico" aria-hidden="true" focusable="false"><use href="#i-mesa-redonda"></use></svg><span>Mesa redonda</span></button>
+        <button data-crear="pista" type="button" class="icono" id="agregar-pista" aria-label="Pista de baile: 4 × 4 celdas" data-tooltip="Pista de baile"><svg class="ico" aria-hidden="true" focusable="false"><use href="#i-pista"></use></svg><span>Pista de baile</span></button>
+        <button data-crear="forma-barra" type="button" class="icono" id="agregar-forma-barra" aria-label="Barra: 4 × 1 celdas" data-tooltip="Barra"><svg class="ico" aria-hidden="true" focusable="false"><use href="#i-barra"></use></svg><span>Barra</span></button>
+      </div>
+      <div class="interfaz-zonas accesos-diseno">
+        <button id="crear-filas" class="primario">＋ Crear filas a medida</button>
+        <button id="ir-palcos">Sectores, filas y palcos</button>
+        <button id="ir-niveles">Administrar niveles</button>
+      </div>
+      <div class="herramientas modos-diseno">
+        <button type="button" class="icono" id="alternar-escenario" aria-label="Quitar escenario" data-tooltip="Quitar escenario"><svg class="ico" aria-hidden="true" focusable="false"><use href="#i-escenario-quitar"></use></svg><span>Escenario</span></button>
+        <button id="pegar-diseno" disabled>Pegar</button>
+      </div>
+    </section>
     <details class="grupo" open id="grupo-mapa" hidden>
-      <summary>Mapa</summary>
+      <summary>Archivo del recinto</summary>
       <p class="pista" id="estado-guardado" role="status">Sin cambios pendientes.</p>
       <!-- Guardar el diseño con nombre, en el navegador o como JSON. -->
       <div class="herramientas" id="herramientas-mapa" role="group" aria-label="Guardar mapa">
@@ -210,6 +289,7 @@
         <button type="button" id="publicar-revision">Congelar y exportar revisión</button>
         <p class="pista">El catálogo contiene ubicación e identidad física. Sin Taquilla proporcionará las tarifas del evento.</p>
         <p class="pista" id="antecedentes-comerciales" hidden></p>
+      <div class="herramientas modos-diseno"><button type="button" class="icono" id="restablecer" aria-label="Restablecer sala" data-tooltip="Restablecer sala"><svg class="ico" aria-hidden="true" focusable="false"><use href="#i-restablecer"></use></svg><span>Restablecer sala</span></button></div>
         <input type="file" id="archivo-mapa" accept=".json,application/json" hidden>
       </div>
     </details>
@@ -256,9 +336,9 @@
             </div>
           </div>
       </details>
-      <details class="grupo" open>
+      <details class="grupo" open id="grupo-distribucion">
         <summary>Distribución del plano</summary>
-        <p class="pista">La zona de una banda se hereda al crear lugares. Usa «Seleccionar lugares» para reasignar los existentes.</p>
+        <p class="pista">Las bandas organizan el espacio. Reasigna los lugares existentes en «Zonas y lugares».</p>
         <ol id="lista-bandas"></ol>
           <div class="rejilla-iconos herramientas">
             <button type="button" class="icono" id="agregar-banda-filas" aria-label="Agregar una banda de filas al final" data-tooltip="Banda de filas"><svg class="ico" aria-hidden="true" focusable="false"><use href="#i-agregar-filas"></use></svg></button>
@@ -276,7 +356,7 @@
         </div>
       </details>
     </section>
-    <details class="grupo" open>
+    <details class="grupo" open id="leyenda-inicial">
       <summary>Leyenda</summary>
       <ul class="leyenda">
         <!-- Las muestras reutilizan los <symbol> del plano: la leyenda no puede
@@ -294,6 +374,7 @@
     <header class="encabezado">
       <div class="titulo">
         <h1>Selector de asientos</h1>
+        <strong id="indicador-diseno">Seleccionar</strong>
         <button type="button" class="icono" id="boton-info" aria-expanded="false" aria-controls="hojas-info"
                 aria-label="Información: qué es, cómo se usa y notas" data-tooltip="Información"><svg class="ico" aria-hidden="true" focusable="false"><use href="#i-info"></use></svg></button>
       </div>
@@ -435,7 +516,7 @@
     </footer>
   </main>
 
-  <!-- Lateral derecho, solo en modo editor: guardar el mapa y el diseño de la sala. -->
+  <!-- Lateral derecho, solo en modo editor: propiedades de la seleccion. -->
   <aside class="lateral lateral-configuracion" id="lateral-configuracion" aria-label="Piezas del plano" hidden>
     <section id="inspector-editor" class="interfaz-zonas">
       <div id="compra-prueba" hidden>
@@ -520,33 +601,37 @@
     </section>
     <!-- Solo en modo editor. Los botones de pieza actuan sobre la pieza activa. -->
     <div id="herramientas-editor" role="group" aria-label="Editar mesas, bloques, butacas y formas" hidden>
-      <details class="grupo" open>
-        <summary>Agregar</summary>
-        <!-- Los atajos van en aria-keyshortcuts y en el tooltip, y estan explicados en la pista. -->
-        <div class="herramientas rejilla-iconos">
-          <button type="button" class="icono" id="agregar-lados" aria-label="Lados: mesa de largo 2, dos lugares por lado" data-tooltip="Mesa de lados"><svg class="ico" aria-hidden="true" focusable="false"><use href="#i-mesa-lados"></use></svg></button>
-          <button type="button" class="icono" id="agregar-cruz" aria-label="Cruz: mesa de largo 1, un lugar por lado y cabeceras" data-tooltip="Mesa en cruz"><svg class="ico" aria-hidden="true" focusable="false"><use href="#i-mesa-cruz"></use></svg></button>
-          <button type="button" class="icono" id="agregar-barra" aria-label="Un lado: mesa de largo 4 con lugares en un solo lado" data-tooltip="Mesa de un lado"><svg class="ico" aria-hidden="true" focusable="false"><use href="#i-mesa-un-lado"></use></svg></button>
-          <button type="button" class="icono" id="agregar-redonda" aria-label="Mesa redonda: 8 lugares alrededor" data-tooltip="Mesa redonda"><svg class="ico" aria-hidden="true" focusable="false"><use href="#i-mesa-redonda"></use></svg></button>
-    <button type="button" class="icono" id="agregar-bloque" aria-label="Bloque de filas: 5 butacas por fila y 2 filas" data-tooltip="Bloque de filas"><svg class="ico" aria-hidden="true" focusable="false"><use href="#i-bloque"></use></svg></button>
-          <button type="button" class="icono" id="agregar-butaca" aria-label="Butaca suelta: una butaca con la zona de su banda" data-tooltip="Butaca suelta"><svg class="ico" aria-hidden="true" focusable="false"><use href="#i-butaca"></use></svg></button>
-          <button type="button" class="icono" id="agregar-pista" aria-label="Pista de baile: 4 × 4 celdas" data-tooltip="Pista de baile"><svg class="ico" aria-hidden="true" focusable="false"><use href="#i-pista"></use></svg></button>
-          <button type="button" class="icono" id="agregar-forma-barra" aria-label="Barra: 4 × 1 celdas" data-tooltip="Barra"><svg class="ico" aria-hidden="true" focusable="false"><use href="#i-barra"></use></svg></button>
+      <section class="propiedades-diseno" aria-labelledby="titulo-propiedades">
+        <div class="interfaz-zonas titulo-seleccion">
+          <h2 id="titulo-propiedades">Propiedades</h2>
+          <button id="limpiar-piezas" aria-label="Quitar selección de diseño" hidden>×</button>
         </div>
-      </details>
-      <details class="grupo" open>
-        <summary>Editar</summary>
         <p class="mesa-activa" id="mesa-activa" aria-live="polite">Ninguna pieza seleccionada</p>
-        <div class="herramientas rejilla-iconos">
-          <button type="button" class="icono" data-accion="girar" aria-keyshortcuts="R" aria-label="Girar 90°" data-tooltip="Girar 90° · R"><svg class="ico" aria-hidden="true" focusable="false"><use href="#i-girar"></use></svg></button>
-          <button type="button" class="icono" data-accion="alargar" aria-keyshortcuts="+" aria-label="Alargar" data-tooltip="Alargar · +"><svg class="ico" aria-hidden="true" focusable="false"><use href="#i-alargar"></use></svg></button>
-          <button type="button" class="icono" data-accion="acortar" aria-keyshortcuts="-" aria-label="Acortar" data-tooltip="Acortar · −"><svg class="ico" aria-hidden="true" focusable="false"><use href="#i-acortar"></use></svg></button>
-          <button type="button" class="icono" data-accion="masfilas" aria-keyshortcuts="]" aria-label="Agregar fila" data-tooltip="Agregar fila · ]"><svg class="ico" aria-hidden="true" focusable="false"><use href="#i-mas-fila"></use></svg></button>
-          <button type="button" class="icono" data-accion="menosfilas" aria-keyshortcuts="[" aria-label="Quitar fila" data-tooltip="Quitar fila · ["><svg class="ico" aria-hidden="true" focusable="false"><use href="#i-menos-fila"></use></svg></button>
-          <button type="button" class="icono" data-accion="cabeceras" aria-pressed="false" aria-keyshortcuts="C" aria-label="Cabeceras" data-tooltip="Cabeceras · C"><svg class="ico" aria-hidden="true" focusable="false"><use href="#i-cabeceras"></use></svg></button>
-          <button type="button" class="icono" data-accion="unlado" aria-pressed="false" aria-keyshortcuts="U" aria-label="Un solo lado" data-tooltip="Un solo lado · U"><svg class="ico" aria-hidden="true" focusable="false"><use href="#i-un-solo-lado"></use></svg></button>
-          <button type="button" class="icono" data-accion="duplicar" aria-keyshortcuts="Control+D Meta+D" aria-label="Duplicar" data-tooltip="Duplicar · Ctrl+D"><svg class="ico" aria-hidden="true" focusable="false"><use href="#i-duplicar"></use></svg></button>
-          <button type="button" class="icono" data-accion="eliminar" aria-keyshortcuts="Delete" aria-label="Eliminar" data-tooltip="Eliminar · Supr"><svg class="ico" aria-hidden="true" focusable="false"><use href="#i-eliminar"></use></svg></button>
+        <div id="sin-piezas" class="interfaz-zonas">
+          <p id="ayuda-diseno"></p>
+          <button id="editar-banda" hidden>Editar distribución</button>
+          <button id="ver-escenario">Seleccionar escenario</button>
+          <button id="terminar-herramienta" hidden>Volver a seleccionar</button>
+        </div>
+        <div id="datos-pieza" hidden>
+          <form id="posicion-diseno" class="campos-diseno">
+            <label>Columna X<input type="number" id="pieza-x" required></label>
+            <label>Fila Y<input type="number" id="pieza-y" required></label>
+            <label><span id="etiqueta-tamano"></span><input type="number" id="pieza-ancho" min="1" required></label>
+            <label><span id="etiqueta-alto"></span><input type="number" id="pieza-alto" min="1" required></label>
+            <label>Giro (°)<input type="number" id="pieza-giro" min="0" max="359.9" required></label>
+            <button>Aplicar</button>
+          </form>
+          <div class="herramientas acciones-diseno">
+            <button type="button" class="icono" data-accion="girar" aria-keyshortcuts="R" aria-label="Girar 90°" data-tooltip="Girar 90° · R"><svg class="ico" aria-hidden="true" focusable="false"><use href="#i-girar"></use></svg><span>Girar 90°</span></button>
+            <button type="button" class="icono" data-accion="alargar" aria-keyshortcuts="+" aria-label="Alargar" data-tooltip="Alargar · +"><svg class="ico" aria-hidden="true" focusable="false"><use href="#i-alargar"></use></svg><span>Alargar</span></button>
+            <button type="button" class="icono" data-accion="acortar" aria-keyshortcuts="-" aria-label="Acortar" data-tooltip="Acortar · −"><svg class="ico" aria-hidden="true" focusable="false"><use href="#i-acortar"></use></svg><span>Acortar</span></button>
+            <button type="button" class="icono" data-accion="masfilas" aria-keyshortcuts="]" aria-label="Agregar fila" data-tooltip="Agregar fila · ]"><svg class="ico" aria-hidden="true" focusable="false"><use href="#i-mas-fila"></use></svg><span>Agregar fila</span></button>
+            <button type="button" class="icono" data-accion="menosfilas" aria-keyshortcuts="[" aria-label="Quitar fila" data-tooltip="Quitar fila · ["><svg class="ico" aria-hidden="true" focusable="false"><use href="#i-menos-fila"></use></svg><span>Quitar fila</span></button>
+            <button type="button" class="icono" data-accion="cabeceras" aria-pressed="false" aria-keyshortcuts="C" aria-label="Cabeceras" data-tooltip="Cabeceras · C"><svg class="ico" aria-hidden="true" focusable="false"><use href="#i-cabeceras"></use></svg><span>Cabeceras</span></button>
+            <button type="button" class="icono" data-accion="unlado" aria-pressed="false" aria-keyshortcuts="U" aria-label="Un solo lado" data-tooltip="Un solo lado · U"><svg class="ico" aria-hidden="true" focusable="false"><use href="#i-un-solo-lado"></use></svg><span>Un solo lado</span></button>
+            <button type="button" class="icono" data-accion="duplicar" aria-keyshortcuts="Control+D Meta+D" aria-label="Duplicar" data-tooltip="Duplicar · Ctrl+D"><svg class="ico" aria-hidden="true" focusable="false"><use href="#i-duplicar"></use></svg><span>Duplicar</span></button>
+            <button type="button" class="icono" data-accion="eliminar" aria-keyshortcuts="Delete" aria-label="Eliminar" data-tooltip="Eliminar · Supr"><svg class="ico" aria-hidden="true" focusable="false"><use href="#i-eliminar"></use></svg><span>Eliminar</span></button>
         </div>
         <!-- Las opciones salen de las zonas de la sala: se crean al dibujar. -->
         <div class="herramientas campo-ancho">
@@ -557,7 +642,27 @@
           <label class="campo" for="nombre-pieza" data-tooltip="Nombre"><svg class="ico" aria-hidden="true" focusable="false"><use href="#i-nombre"></use></svg><span class="solo-lector">Nombre</span></label>
           <input type="text" id="nombre-pieza" maxlength="40" autocomplete="off" disabled placeholder="Ej.: Lateral izquierdo">
         </div>
-        <p class="pista">La modalidad de venta se configura por evento en Sin Taquilla.</p>
+          <div class="interfaz-zonas acciones-diseno" id="orden-diseno">
+            <button data-orden="x">Alinear izquierda</button><button data-orden="y">Alinear arriba</button>
+            <button data-repartir="x">Distribuir en X</button><button data-repartir="y">Distribuir en Y</button>
+          </div>
+          <div class="interfaz-zonas acciones-diseno">
+            <button id="copiar-diseno">Copiar</button>
+            <button id="serie-diseno">Crear serie</button>
+            <button id="fijar-diseno" aria-pressed="false">Fijar posición</button>
+          </div>
+        </div>
+      </section>
+      <div class="interfaz-zonas" id="resumen-diseno"></div>
+      <details class="grupo" id="grupo-capas" open>
+        <summary>Capas y ajuste</summary>
+        <div class="opciones-diseno">
+          <label><input type="checkbox" data-capa-diseno="limites" checked> Límites</label>
+          <label><input type="checkbox" data-capa-diseno="rotulos" checked> Rótulos</label>
+          <label><input type="checkbox" data-capa-diseno="tiradores" checked> Tiradores</label>
+          <label><input type="checkbox" id="guias-diseno" checked> Guías</label>
+          <label><input type="checkbox" id="iman-diseno"> Ajuste magnético</label>
+        </div>
       </details>
       <details class="grupo numeracion-oficial" id="grupo-niveles">
         <summary>Niveles y regiones</summary>
@@ -638,7 +743,7 @@
           <button type="submit" id="guardar-numero-palco" disabled>Guardar número del lugar</button>
         </form>
       </details>
-      <details class="grupo numeracion-oficial" open>
+      <details class="grupo numeracion-oficial" id="grupo-numeracion">
         <summary>Numeración oficial</summary>
         <label for="modo-numeracion">Numeración del mapa</label>
         <select id="modo-numeracion"><option value="automatica">Automática por zona</option><option value="oficial">Oficial explícita</option></select>
@@ -650,20 +755,6 @@
           <label for="numero-oficial">Butaca o lugar</label><input id="numero-oficial" maxlength="40" disabled>
           <button type="submit" id="guardar-etiqueta" disabled>Guardar etiqueta oficial</button>
         </form>
-      </details>
-      <details class="grupo" open>
-        <summary>Sala</summary>
-        <div class="herramientas rejilla-iconos">
-          <button type="button" class="icono" id="herramienta-zona" aria-pressed="false" aria-label="Asignar zona a butacas" data-tooltip="Asignar zona"><svg class="ico" aria-hidden="true" focusable="false"><use href="#i-zona"></use></svg></button>
-          <button type="button" class="icono" id="herramienta-bloquear" aria-pressed="false" aria-label="Bloquear butacas" data-tooltip="Bloquear butacas"><svg class="ico" aria-hidden="true" focusable="false"><use href="#i-bloquear"></use></svg></button>
-          <button type="button" class="icono" id="alternar-escenario" aria-label="Quitar escenario" data-tooltip="Quitar escenario"><svg class="ico" aria-hidden="true" focusable="false"><use href="#i-escenario-quitar"></use></svg></button>
-          <button type="button" class="icono" id="restablecer" aria-label="Restablecer sala" data-tooltip="Restablecer sala"><svg class="ico" aria-hidden="true" focusable="false"><use href="#i-restablecer"></use></svg></button>
-        </div>
-        <!-- Solo con «Asignar zona»: la zona con la que se pinta cada butaca al tocarla. -->
-        <div class="herramientas campo-ancho" id="pincel-zona" hidden>
-          <label class="campo" for="zona-pincel" data-tooltip="Zona a asignar"><svg class="ico" aria-hidden="true" focusable="false"><use href="#i-zona"></use></svg><span class="solo-lector">Zona a asignar</span></label>
-          <select id="zona-pincel"></select>
-        </div>
       </details>
     </div>
   </aside>
@@ -693,6 +784,7 @@
 {{BOLETOS_EDITOR}}
 {{COMERCIO_EDITOR}}
 {{VISTAS_EDITOR}}
+{{DISENO_EDITOR}}
 {{PERSISTENCIA}}
 {{CONECTOR}}</script>
 </body>

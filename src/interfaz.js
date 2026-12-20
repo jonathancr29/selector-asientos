@@ -549,6 +549,7 @@ function marcarBandaActiva(id) {
     else li.removeAttribute('aria-current');
   }
   dibujarSeleccionBanda();
+  actualizarDiseno();
 }
 
 listaBandas.addEventListener('click', (e) => {
@@ -901,14 +902,15 @@ svg.addEventListener('pointerdown', (e) => {
     // En el editor, agarrar una mesa la mueve; agarrar el fondo mueve el plano.
     if (arrastreMesa) terminarArrastreMesa(false);   // nunca dos arrastres de mesa a la vez
     // Un tirador se lleva el gesto: ni mueve el plano ni selecciona nada hasta soltar.
-    const tirador = !soloMover && modo === 'editor' && !conButacas() && e.target.closest('[data-tirador]');
+    if (usandoLazo && !soloMover) e.preventDefault();
+    const tirador = !soloMover && !usandoLazo && modo === 'editor' && !conButacas() && e.target.closest('[data-tirador]');
     if (tirador) {
       const { tirador: tipo, banda, vertical } = tirador.dataset;
       arrastreTirador = { tipo, banda: banda || null, vertical: vertical || null, pointerId: e.pointerId };
       dibujarFantasma({});
       return;
     }
-    const pieza = modo === 'editor' && e.target.closest('.pieza');
+    const pieza = !soloMover && !usandoLazo && modo === 'editor' && e.target.closest('.pieza');
     if (pieza) {
       // Ctrl (o Cmd) mete o saca la pieza de la selección en vez de arrastrarla.
       if (e.ctrlKey || e.metaKey) {
@@ -927,7 +929,7 @@ svg.addEventListener('pointerdown', (e) => {
       // Colocando piezas, arrastrar el fondo las selecciona; con Ctrl, se suman a las
       // que ya estaban.
       marco: modo === 'editor' && !conButacas() && !soloMover
-        ? { desde: celdaBajo(e), suma: e.ctrlKey || e.metaKey } : null,
+        ? { desde: celdaBajo(e), suma: e.ctrlKey || e.metaKey, puntos: usandoLazo ? [puntoLazo(e)] : null } : null,
       // La butaca se anota AQUI, no en pointerup: setPointerCapture retargetea al
       // <svg> todos los eventos de puntero siguientes, asi que al soltar el boton
       // e.target ya es el <svg> y closest('.butaca') devuelve null.
@@ -944,6 +946,7 @@ svg.addEventListener('pointerdown', (e) => {
       arrastre.area = null;
       dibujarArea(null);
     }
+    if (arrastre?.marco) { arrastre.marco = null; dibujarArea(null); }
     if (arrastre) arrastre.movido = Infinity;
     else arrastre = { x: e.clientX, y: e.clientY, movido: Infinity, butaca: null };
   }
@@ -976,6 +979,7 @@ svg.addEventListener('pointermove', (e) => {
   }
   if (arrastre.marco) {
     arrastre.marco.hasta = celdaBajo(e);
+    if (arrastre.marco.puntos) return trazarLazo(arrastre.marco.puntos, e);
     const marco = areaDeCeldas(arrastre.marco.desde, arrastre.marco.hasta);
     dibujarArea(marco, false, plural(piezasEnMarco(piezasDelPlano(), marco).length, 'pieza', 'piezas'));
     return;
@@ -1011,7 +1015,7 @@ function soltarPuntero(e, cancelado) {
     const gesto = arrastre[rectangulo];
     const caja = areaDeCeldas(gesto.desde, gesto.hasta);
     if (!cancelado) {
-      if (rectangulo === 'marco') aplicarMarco(caja, gesto.suma);
+      if (rectangulo === 'marco') aplicarMarco(gesto.puntos ? gesto : caja, gesto.suma);
       else aplicarArea(caja, gesto.alt, gesto.suma);
     }
     arrastre = null;
@@ -1051,11 +1055,7 @@ svg.addEventListener('dblclick', (e) => {
   if (!subtitulo) return;
   const id = subtitulo.dataset.subtitulo;
   marcarBandaActiva(id);
-  const campo = listaBandas.querySelector('input[data-op="nombre"][data-banda="' + id + '"]');
-  if (campo) {
-    campo.focus();
-    campo.select();
-  }
+  mostrarBandaDiseno(true);
 });
 svg.addEventListener('pointercancel', (e) => soltarPuntero(e, true));
 
@@ -1190,6 +1190,7 @@ svg.addEventListener('keydown', (e) => {
   }
   const pieza = e.target.closest('.pieza');
   if (pieza) {
+    if (e.ctrlKey || e.metaKey) return;
     const id = pieza.dataset.pieza;
     const flecha = FLECHAS[e.key];
     const accion = ATAJOS[e.key];
