@@ -15,6 +15,44 @@ const dinero = (centavos) => formatoDinero.format(centavos / 100);
 const porId = new Map();   // id -> butaca, para no recorrer la lista en cada interaccion
 let mesasPorId = new Map();
 let lugaresPorGrupo = new Map();
+let indiceEditor = null;
+const rotulosDeFila = new Map();
+
+// Solo referencias a la escena actual. El visor conectado conserva sus propios indices.
+function indexarEditor() {
+  const porNivel = new Map();
+  const porZona = new Map(Object.keys(zonas).map(id => [id, []]));
+  const porY = new Map();
+  const porPieza = new Map();
+  const orden = new Map();
+  for (const b of butacas) {
+    const nivel = b.nivel || salaActual.nivel;
+    if (!porNivel.has(nivel)) porNivel.set(nivel, []);
+    porNivel.get(nivel).push(b);
+    if (nivel !== salaActual.nivel) continue;
+    porZona.get(b.zona).push(b);
+    const pieza = piezaDeButaca(b);
+    if (pieza) {
+      if (!porPieza.has(pieza)) porPieza.set(pieza, []);
+      porPieza.get(pieza).push(b);
+    }
+    const y = Math.floor(b.y);
+    if (!porY.has(y)) porY.set(y, []);
+    porY.get(y).push(b);
+    orden.set(b.id, orden.size);
+  }
+  return { porNivel, porZona, porPieza, porY, orden, visibles: porNivel.get(salaActual.nivel) || [] };
+}
+
+function lugaresEnMarco(area) {
+  const { porY, orden, visibles } = indiceEditor;
+  if (area.y2 - area.y1 + 1 >= porY.size / 2) return butacasEnArea(visibles, area);
+  const candidatos = [];
+  for (let y = Math.floor(area.y1); y <= Math.floor(area.y2); y++) {
+    for (const b of porY.get(y) || []) candidatos.push(b);
+  }
+  return butacasEnArea(candidatos, area).sort((a, b) => orden.get(a.id) - orden.get(b.id));
+}
 // La zona abre la etiqueta, como saldra en el boleto; el id queda aparte.
 const etiquetaDe = (b) => b.accesoGeneral ? zonas[b.zona].nombre + ', acceso general, sin asiento asignado' : ((salaActual?.niveles?.length > 1 ? b.nombreNivel + ', ' : '') + (b.sectorFisico ? b.sectorFisico.nombre + ', ' : '') + (b.grupo?.tipo === 'palco' ? zonas[b.zona].nombre + ', ' + b.grupo.nombre + ', lugar ' + b.numero : b.grupo ? zonas[b.zona].nombre + ', mesa ' + b.numeroMesa +
   (b.grupo.completa ? ' completa' : '') + ', lugar ' + b.numero
@@ -43,6 +81,7 @@ function marcarTableroDeMesa(tablero, id) {
 }
 
 function dibujarMuebles() {
+  rotulosDeFila.clear();
   const palcos = new Map();
   for (const [id, lista] of lugaresPorGrupo) if (lista[0].grupo?.tipo === 'palco') palcos.set(id, lista);
   const zonasPalco = new Map();
@@ -128,7 +167,9 @@ function dibujarMuebles() {
       capaMuebles.append(rect, rotulo);
     } else if (m.tipo === 'rotulo') {
       if (eventoConectado && butacasVisibles().some(b => b.banda === m.banda && b.accesoGeneral)) continue;
-      capaMuebles.appendChild(texto('rotulo', (m.x + 0.5) * PASO, (m.y + 0.5) * PASO, m.texto));
+      const rotulo = texto('rotulo', (m.x + 0.5) * PASO, (m.y + 0.5) * PASO, m.texto);
+      rotulosDeFila.set(m, rotulo);
+      capaMuebles.appendChild(rotulo);
     } else if (m.tipo === 'guia') {
       if (eventoConectado && butacasVisibles().some(b => b.banda === m.banda && b.accesoGeneral)) continue;
       capaMuebles.appendChild(texto('rotulo guia', (m.x + 0.5) * PASO, (m.y + 0.5) * PASO, m.texto));
@@ -246,15 +287,19 @@ function ponerMarca(b) {
   b.nodo.appendChild(marca);
 }
 
+// En iconos girados de lado o numerados la marca lleva posicion propia.
+const pincelSimple = b => b.estado === 'libre' && !b.siluetaAmplia && !b.butacaNumerada &&
+  b.mira % 180 !== 90 && !elegidas.has(b.id);
+
 let origenButacasDibujadas = null;
-function dibujarButacas() {
+function dibujarButacas(cambios = null) {
   // Un mismo id puede representar otro lugar en otro mapa. La reutilizacion solo
   // vale dentro de la misma definicion; al cambiarla se dibuja desde cero.
   const origen = TIPOS_DE_SALA[tipoActual];
   if (origen !== origenButacasDibujadas) capaButacas.textContent = '';
   origenButacasDibujadas = origen;
-  const anteriores = new Map([...capaButacas.children].map((g) => [g.dataset.id, g]));
-  porId.clear();
+  const anteriores = cambios ? null : new Map([...capaButacas.children].map((g) => [g.dataset.id, g]));
+  if (!cambios) porId.clear();
   const bloqueando = modo === 'editor' && herramienta === 'bloquear';
   const pintando = modo === 'editor' && herramienta === 'zona';
   const seleccionando = modo === 'editor' && herramienta === 'seleccion';
@@ -263,9 +308,10 @@ function dibujarButacas() {
   // En el primer dibujo se injerta un fragmento. En los siguientes, cada id conserva
   // su nodo, foco y lugar en el arbol si no cambio; solo se mueven los que cambiaron
   // de orden y se quitan los ids que ya no existen.
-  const trozo = anteriores.size ? null : document.createDocumentFragment();
+  const trozo = cambios || anteriores.size ? null : document.createDocumentFragment();
   let siguiente = capaButacas.firstElementChild;
-  butacasVisibles().forEach((b, indice) => {
+  const lista = cambios || indiceEditor?.visibles || butacasVisibles();
+  lista.forEach((b, indice) => {
     const numerada = (seleccionando && !probandoBoletos ? numerosEditor ?? b.butacaNumerada : b.butacaNumerada) && !b.accesoGeneral;
     const amplia = b.siluetaAmplia || b.butacaNumerada || b.accesoGeneral || numerada;
     const seleccionable = b.estado === 'libre';
@@ -275,14 +321,15 @@ function dibujarButacas() {
     // Con el pincel, cada butaca es un checkbox de «de la zona elegida», marcada con la
     // palomita si ya es de esa zona. Las ocupadas no cambian de zona.
     const dePincel = pintando && b.zona === pincel;
+    const simple = pintando && pincelSimple(b);
     const marcada = bloqueando ? b.estado === 'bloqueada' : pintando ? dePincel : elegida;
     const boleto = seleccionando && vistaDeBoletos() ? boletoDeLugar(b) : null;
     const avisos = seleccionando && !probandoBoletos && revisionEditor?.avisos.get(b.id);
     const inactiva = probandoBoletos ? !boleto : b.accesoGeneral ? false : numerando ? false : bloqueando || pintando ? b.estado === 'ocupada' : !seleccionable;
-    const g = anteriores.get(b.id) || nodo('g', { role: 'checkbox' });
+    const g = cambios ? b.nodo : anteriores.get(b.id) || nodo('g', { role: 'checkbox' });
     if (seleccionando) g.style.setProperty('--zona', colorVistaEditor(b, boleto));
     else if (g.style.length) g.style.removeProperty('--zona');
-    if (!anteriores.has(b.id)) {
+    if (!cambios && !anteriores.has(b.id)) {
       g.dataset.id = b.id;
       // El area sensible ocupa exactamente la celda. El glifo queda encima.
       g.appendChild(nodo('rect', { class: 'toque', x: b.x * PASO, y: b.y * PASO,
@@ -307,18 +354,18 @@ function dibujarButacas() {
       if (String(b.numero).length > 2) { numero.setAttribute('textLength', 4.8); numero.setAttribute('lengthAdjust', 'spacingAndGlyphs'); }
       else { numero.removeAttribute('textLength'); numero.removeAttribute('lengthAdjust'); }
     } else numero?.remove();
-    const pieza = b.grupo && b.grupo.tipo !== 'palco' ? b.grupo.id : b.bloque || b.suelta || '';
+    const pieza = piezaDeButaca(b) || '';
     const clase = 'butaca' + (amplia ? ' numerada' : '') + (b.accesoGeneral ? ' acceso-general' : '') + (seleccionable ? '' : ' ' + b.estado) +
       (avisos ? ' con-aviso' : '') + (seleccionando && vistaDeBoletos() && seleccionable && !boleto ? ' sin-boleto' : '') +
       (modo === 'editor' && herramienta === 'fisica' && seleccionFisica.has(b.id) ? ' fisica-seleccionada' : '') +
-      (elegida || dePincel ? ' elegida' : '') +
+      (simple ? ' pincel-simple' : '') + (elegida ? ' elegida' : '') +
       (piezasActivas.has(pieza) && modo === 'editor' && !conButacas() ? ' de-pieza-activa' : '');
     const etiqueta = etiquetaDe(b) + (seleccionando ? descripcionVistaEditor(b, boleto, avisos) : '') + (bloqueando
       ? (b.estado === 'ocupada' ? ', ocupada' : ', bloquear')
       : pintando ? ', zona ' + zonas[b.zona].nombre + (b.estado === 'ocupada' ? ', ocupada' : '')
       : (b.accesoGeneral ? '' : b.motivoEvento ? ', ' + b.motivoEvento : seleccionable ? '' : ', ' + b.estado));
     // tabindex movil: un solo punto de tabulacion. Colocando mesas, ninguno.
-    const tabindex = (modo === 'vista' || conButacas()) && indice === 0 ? '0' : '-1';
+    const tabindex = (modo === 'vista' || conButacas()) && (cambios ? indiceEditor.orden.get(b.id) : indice) === 0 ? '0' : '-1';
     const apariencia = [clase, marcada, inactiva, etiqueta, tabindex, pieza].join('\u0000');
     if (g._apariencia !== apariencia) {
       g.setAttribute('class', clase);
@@ -326,7 +373,7 @@ function dibujarButacas() {
       if (b.accesoGeneral) g.removeAttribute('aria-checked');
       else g.setAttribute('aria-checked', String(marcada));
       g.setAttribute('aria-label', etiqueta);
-      g.setAttribute('tabindex', tabindex);
+      if (!cambios) g.setAttribute('tabindex', tabindex);
       if (inactiva) g.setAttribute('aria-disabled', 'true');
       else g.removeAttribute('aria-disabled');
       if (pieza) g.dataset.pieza = pieza;
@@ -338,17 +385,19 @@ function dibujarButacas() {
     // La marca solo se crea si se va a ver. La de una butaca libre sin elegir estaba ahi
     // igualmente, oculta por CSS: en un recinto grande son 18.000 nodos que nadie mira, la
     // cuarta parte del plano. Al elegirla la pone 'alternar'.
-    const marca = b.accesoGeneral ? null : !seleccionable ? b.estado : elegida || dePincel ? 'elegida' : null;
+    const marca = b.accesoGeneral || simple ? null : !seleccionable ? b.estado : elegida || dePincel ? 'elegida' : null;
     const anterior = g.querySelector('.marca');
     if (!marca) anterior?.remove();
     else if (cambioGeometria || anterior?.getAttribute('href') !== '#marca-' + marca) {
       anterior?.remove();
       ponerMarca(b);
     }
+    if (cambios) return;
     if (trozo) trozo.appendChild(g);
     else if (g === siguiente) siguiente = siguiente.nextElementSibling;
     else capaButacas.insertBefore(g, siguiente);
   });
+  if (cambios) return;
   if (trozo) capaButacas.appendChild(trozo);
   for (const [id, g] of anteriores) if (!porId.has(id)) g.remove();
 }
@@ -394,17 +443,35 @@ function dibujarPiezas() {
   });
 }
 
-function dibujarTodo() {
+// Las traslaciones conservan el orden de los IDs pero pueden renumerar a sus
+// vecinos. Enlazar los objetos nuevos incluso cuando se conserva todo el SVG.
+function cambiosDeButacas({ zonaEditada }) {
+  const lista = indiceEditor.visibles;
+  if (revisionEditor || lista.length !== porId.size || lista.some(b => !porId.has(b.id))) return null;
+  const cambios = [];
+  for (const b of lista) {
+    const antes = porId.get(b.id);
+    b.nodo = antes.nodo;
+    porId.set(b.id, b);
+    if (b.zona === zonaEditada || !b.nodo._apariencia || antes.x !== b.x || antes.y !== b.y ||
+        antes.mira !== b.mira || antes.numero !== b.numero || antes.numeroMesa !== b.numeroMesa ||
+        antes.fila !== b.fila || antes.seccion !== b.seccion || antes.zona !== b.zona) cambios.push(b);
+  }
+  return cambios;
+}
+
+function dibujarTodo(edicion = null) {
   if (eventoConectado) aplicarEventoAButacas();
+  indiceEditor = modo === 'editor' ? indexarEditor() : null;
   mesasPorId = new Map(mesas.map(m => [m.id, m]));
-  lugaresPorGrupo = agruparLugaresPorGrupo(butacasVisibles());
+  lugaresPorGrupo = agruparLugaresPorGrupo(indiceEditor?.visibles || butacasVisibles());
   prepararEditorZonas();
   if (herramienta === 'zona') llenarPincel();
   capaMuebles.textContent = '';
   capaSubtitulos.textContent = '';
   capaPiezas.textContent = '';
   dibujarMuebles();
-  dibujarButacas();
+  dibujarButacas(edicion && indiceEditor ? cambiosDeButacas(edicion) : null);
   dibujarPiezas();
   dibujarBandas();
   dibujarZonas();

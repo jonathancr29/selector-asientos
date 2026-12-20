@@ -949,11 +949,11 @@ function letraDeFila(n) {
 //   banda o bloque, se numeran de izquierda a derecha: A1-A5 y A6-A7.
 // - Las de un bloque que no mira al escenario de frente (girado de lado o de
 //   espaldas) forman filas fisicas distintas y toman letra de la zona.
-function numerarFilas() {
+function numerarFilas(listaNivel = butacas, afectadas = null, cambios = null) {
   const porZona = new Map();
   const centro = centroDelEscenario().y;
-  for (const b of butacas) {
-    if (b.grupo) continue;
+  for (const b of listaNivel) {
+    if (b.grupo || (afectadas && !afectadas.has(b.zona))) continue;
     if (!porZona.has(b.zona)) porZona.set(b.zona, new Map());
     // Las filas laterales o de espaldas no comparten letra con una fila horizontal
     // que pasa por la misma altura. El id del bloque solo separa sus filas fisicas.
@@ -974,16 +974,20 @@ function numerarFilas() {
     grupos.forEach(({ lista }, i) => {
       lista.sort((a, c) => a.bloque && !miraDeFrente(a) ? a.numeroLocal - c.numeroLocal
         : a.x - c.x || a.id.localeCompare(c.id));
-      lista.forEach((b, k) => Object.assign(b, {
-        fila: letraDeFila(i), numero: k + 1, seccion: zonas[zona].nombre,
-      }));
+      const fila = letraDeFila(i);
+      const seccion = zonas[zona].nombre;
+      lista.forEach((b, k) => {
+        if (b.fila === fila && b.numero === k + 1 && b.seccion === seccion) return;
+        Object.assign(b, { fila, numero: k + 1, seccion });
+        cambios?.add(b);
+      });
     });
   }
   // Los rotulos de las bandas muestran la letra de su zona: la de la primera butaca de
   // cada (banda, fila local), indexada una vez. Map anidado y no clave de texto, para
   // no confundir una butaca sin banda (undefined) con una banda llamada «undefined».
   const primeraDeFila = new Map();
-  for (const b of butacas) {
+  for (const b of listaNivel) {
     if (!primeraDeFila.has(b.banda)) primeraDeFila.set(b.banda, new Map());
     const filas = primeraDeFila.get(b.banda);
     if (!filas.has(b.filaLocal)) filas.set(b.filaLocal, b);
@@ -1318,18 +1322,18 @@ function celdasOcupadas(excluir) {
   const ocupadas = new Map();
   for (const b of butacasVisibles()) {
     if ((b.grupo && b.grupo.tipo !== 'palco') || (b.bloque && excluida(excluir, b.bloque)) || (b.suelta && excluida(excluir, b.suelta))) continue;
-    ocuparRectangulo(ocupadas, { x: b.x, y: b.y, ancho: 1, alto: 1 }, (b.suelta ? 'la butaca ' + b.fila + b.numero : 'la fila ' + b.fila) + ' de ' + b.seccion);
+    ocuparRectangulo(ocupadas, { x: b.x, y: b.y, ancho: 1, alto: 1 }, (b.suelta ? 'la butaca ' + b.fila + b.numero : 'la fila ' + b.fila) + ' de ' + b.seccion, b.bloque || b.suelta);
   }
   for (const m of mesas) {
     if (excluida(excluir, m.id)) continue;
-    ocuparRectangulo(ocupadas, { x: m.x, y: m.y, ancho: m.geo.ancho, alto: m.geo.alto }, m.nombre);
+    ocuparRectangulo(ocupadas, { x: m.x, y: m.y, ancho: m.geo.ancho, alto: m.geo.alto }, m.nombre, m.id);
   }
   for (const f of formas) {
     if (excluida(excluir, f.id)) continue;
-    ocuparRectangulo(ocupadas, f, f.nombre);
+    ocuparRectangulo(ocupadas, f, f.nombre, f.id);
   }
   if (!excluida(excluir, 'escenario') && !escenario.ausente) {
-    ocuparRectangulo(ocupadas, escenario, 'el escenario');
+    ocuparRectangulo(ocupadas, escenario, 'el escenario', 'escenario');
   }
   return ocupadas;
 }
@@ -1343,18 +1347,20 @@ function celdasDeRectangulo(r) {
   }
   return claves;
 }
-function ocuparRectangulo(ocupadas, r, nombre) {
+function ocuparRectangulo(ocupadas, r, nombre, propietario) {
   if (!ocupadas.huellas) ocupadas.huellas = new Map();
+  const huella = { ...r, nombre, propietario };
   for (const clave of celdasDeRectangulo(r)) {
     ocupadas.set(clave, nombre);
     if (!ocupadas.huellas.has(clave)) ocupadas.huellas.set(clave, []);
-    ocupadas.huellas.get(clave).push({ ...r, nombre });
+    ocupadas.huellas.get(clave).push(huella);
   }
 }
-function choqueDeRectangulo(ocupadas, r) {
+function choqueDeRectangulo(ocupadas, r, ignorar = null) {
   for (const clave of celdasDeRectangulo(r)) {
     if (ocupadas.huellas?.has(clave)) {
-      const choque = ocupadas.huellas.get(clave).find((a) => solapanRectangulos(r, a));
+      const choque = ocupadas.huellas.get(clave).find((a) =>
+        (ignorar === null || a.propietario !== ignorar) && solapanRectangulos(r, a));
       if (choque) return choque.nombre;
     } else if (ocupadas.has(clave)) return ocupadas.get(clave);
   }
@@ -1372,13 +1378,13 @@ function ocuparPieza(ocupadas, pieza, nombre) {
 // Devuelve null si la pieza (una configuracion con x, y) cabe, o el motivo por el
 // que no. Una mesa nunca queda partida por un pasillo; un bloque de filas si puede
 // ocupar columnas de pasillo: sus pasillos son el espacio que se deja entre bloques.
-function motivoNoCabe(sala, ocupadas, pieza) {
+function motivoNoCabe(sala, ocupadas, pieza, ignorar = null) {
   if (pieza.geometria) {
     const propia = new Map();
     for (const r of rectangulosDePieza(pieza)) {
       if (r.x < 1 - 1e-7 || r.x + r.ancho > sala.ancho + 1 + 1e-7 || r.y < sala.filas.min - 1e-7 || r.y + r.alto > sala.filas.max + 1 + 1e-7) return 'se sale de la sala';
       if (choqueDeRectangulo(propia, r)) return 'sus butacas se solapan';
-      const choque = choqueDeRectangulo(ocupadas, r);
+      const choque = choqueDeRectangulo(ocupadas, r, ignorar);
       if (choque) return 'choca con ' + choque;
       ocuparRectangulo(propia, r, 'otra butaca');
     }
@@ -1394,7 +1400,7 @@ function motivoNoCabe(sala, ocupadas, pieza) {
         return 'se sale de la sala';
       }
       if (respetaPasillos && !sala.columnas.includes(cx)) return 'cae sobre un pasillo';
-      const quien = choqueDeRectangulo(ocupadas, { x: cx, y: cy, ancho: 1, alto: 1 });
+      const quien = choqueDeRectangulo(ocupadas, { x: cx, y: cy, ancho: 1, alto: 1 }, ignorar);
       if (quien) return 'choca con ' + quien;
     }
   }
@@ -1504,8 +1510,12 @@ function buscarSitioLibre(sala, ocupadas, config) {
 // Tras cambiar bandas o columnas, la primera pieza (mesa o bloque) que ya no cabe
 // (se sale, choca con una fila u otra pieza), o null si todas caben.
 function primeraPiezaQueNoCabe(sala) {
-  for (const pieza of [...(escenario.ausente ? [] : [escenario]), ...mesas, ...bloquesFilas, ...formas, ...butacasSueltas]) {
-    const motivo = motivoNoCabe(sala, celdasOcupadas(pieza.id), pieza);
+  const piezas = [...(escenario.ausente ? [] : [escenario]), ...mesas, ...bloquesFilas, ...formas, ...butacasSueltas];
+  if (!piezas.length) return null;
+  // Un indice por comprobacion. Conservar el orden de piezas y de huellas en cada celda.
+  const ocupadas = celdasOcupadas(null);
+  for (const pieza of piezas) {
+    const motivo = motivoNoCabe(sala, ocupadas, pieza, pieza.id);
     if (motivo) return { pieza, motivo };
   }
   return null;

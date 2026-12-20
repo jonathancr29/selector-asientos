@@ -1542,6 +1542,86 @@ test('interfaz: guardado, recarga, importacion, grupo, teclado y accesibilidad',
       assert.deepEqual(await protocolo.evaluar('[zonas.zona1.nombre, revisionEditor.lotes.some(l => l.tipo === "provisional"), revisionEditor.lotes.some(l => l.tipo === "mixta")]'), ['Frente', false, true]);
     });
 
+    await t.test('editor: seleccionar, pintar y reasignar filas sin regenerar ni tocar otra zona', async () => {
+      await abrirEditor();
+      const resultado = await protocolo.evaluar(`(() => {
+        const original = generarPlano;
+        let veces = 0;
+        generarPlano = (...args) => { veces++; return original(...args); };
+        const mesa = porId.get('M1-N1').nodo;
+        const observador = new MutationObserver(() => {});
+        const observar = () => observador.observe(mesa, {subtree:true, attributes:true, childList:true});
+        const foto = () => JSON.stringify([butacas.map(b => [b.id, b.fila, b.numero, b.zona,
+          b.nodo.getAttribute('aria-checked'), b.nodo.getAttribute('aria-label')]),
+          [...rotulosDeFila.values()].map(n => n.textContent), fotoDelPlano().firma]);
+        try {
+          observar();
+          const a = porId.get('luneta-A2');
+          const b = porId.get('luneta-A3');
+          const marco = areaDeCeldas(a, b);
+          const area = lugaresEnMarco(marco).map(b => b.id);
+          aplicarArea(marco, false);
+          const h = historiales[tipoActual];
+          const inicio = h.medidas().estados;
+          confirmarLugares(planoEditable(), 'general');
+          const lote = [h.medidas().estados - inicio, ...lugaresEditor, planoEditable().zonasFisicasConfirmadas[a.id]];
+          const sinTocar = observador.takeRecords().length;
+          observador.disconnect();
+          cambiarHerramienta('zona');
+          observar();
+          const pincel = controlZona('zona-pincel');
+          pincel.value = 'luneta';
+          pincel.dispatchEvent(new Event('change'));
+          const ocupada = porId.get('luneta-B5').nodo;
+          const marcas = [ocupada.getAttribute('aria-checked'), !!ocupada.querySelector('.marca-ocupada'),
+            getComputedStyle(porId.get('luneta-A4').nodo.firstChild).fill.includes('trama-pincel')];
+          pintarZona(a.nodo);
+          const foco = document.activeElement === a.nodo;
+          aplicarArea(marco, true);
+          const datos = [area, lote, sinTocar, marcas, foco, veces, observador.takeRecords().length,
+            indiceEditor.porZona.get('luneta').length, planoEditable().zonasFisicasConfirmadas];
+          const parcial = foto();
+          regenerar('');
+          return [...datos, parcial === foto(), [...elegidas]];
+        } finally { generarPlano = original; observador.disconnect(); }
+      })()`);
+      assert.deepEqual(resultado, [['luneta-A2','luneta-A3'], [1,'luneta-A2','luneta-A3','general'],
+        0, ['true',true,true], true, 0, 0, 36, {}, true, ['luneta-A1']]);
+    });
+
+    await t.test('editor: renombrar, recolorear y mover conservan los nodos y etiquetas ajenos', async () => {
+      await abrirEditor();
+      assert.deepEqual(await protocolo.evaluar(`(() => {
+        const observar = nodo => {
+          const o = new MutationObserver(() => {});
+          o.observe(nodo, {subtree:true, attributes:true, childList:true});
+          return () => { const n = o.takeRecords().length; o.disconnect(); return n; };
+        };
+        const mesa = porId.get('M1-N1').nodo;
+        const mutacionesMesa = observar(mesa);
+        abrirDialogoZona('luneta');
+        controlZona('nombre-zona-editor').value = 'Frente';
+        document.querySelectorAll('#paleta-editor input')[4].click();
+        controlZona('aceptar-zona-editor').click();
+        const asiento = porId.get('luneta-A2').nodo;
+        const resultado = [mutacionesMesa(), asiento.getAttribute('aria-label').includes('Frente'),
+          asiento.style.getPropertyValue('--zona')];
+        abrirSeccionEditor('mesas');
+        const mutacionesFila = observar(asiento);
+        const m = piezaPorId('M1');
+        const sitio = buscarSitioLibre(salaActual, celdasOcupadas(null), configDePieza(m));
+        marcarActivas(['M1']);
+        moverMesa('M1', sitio.x, sitio.y);
+        const foto = () => JSON.stringify(butacas.map(b => [b.id,b.x,b.y,b.numeroMesa,
+          b.nodo.getAttribute('aria-label'),b.nodo.children[1].getAttribute('x')]));
+        const parcial = foto();
+        resultado.push(mutacionesFila(), mesa === porId.get('M1-N1').nodo, piezaPorId('M1').y === sitio.y,
+          indiceEditor.porPieza.get('M1').every(b => porId.get(b.id) === b && b.nodo.classList.contains('de-pieza-activa')));
+        regenerar('');
+        return [...resultado, parcial === foto()];
+      })()`), [0, true, '#d64c81', 0, true, true, true, true]);
+    });
+
     assert.deepEqual(protocolo.excepciones, [], 'errores JavaScript en el navegador');
   } finally {
     protocolo?.socket.close();

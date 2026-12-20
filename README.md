@@ -669,10 +669,24 @@ quita el aviso. Antes de cerrar o recargar, el navegador advierte si queda algú
 pendientes. **Restablecer sala** pide confirmación cuando los hay, y su resultado se puede deshacer.
 El historial no se incluye en el mapa guardado ni sobrevive a cerrar la página.
 
-El presupuesto cuenta dos bytes por unidad UTF-16 de los textos de planos, firmas y referencia
-guardada; no mide el heap del navegador ni limita el tamaño del mapa. Para reproducir la
+En planos grandes, las versiones comparten los fragmentos de texto idénticos. El presupuesto
+cuenta dos bytes por unidad UTF-16 de los fragmentos retenidos y de la referencia de guardado.
+El consumo de memoria del navegador también incluye otras estructuras. Para reproducir la
 [comparación de texto retenido](docs/MEDICION_HISTORIAL.md), ejecuta `node medir-historial.mjs`.
-En mapas grandes habrá menos pasos disponibles, sin alterar el plano actual, sus IDs o su aforo.
+La cantidad de pasos disponible depende del tamaño de los cambios.
+
+### Rendimiento del editor
+
+Al seleccionar una fila se marcan solo los lugares que entran o salen de la selección.
+El pincel actualiza el realce de las zonas de origen y destino. Al reasignar lugares de filas
+automáticas, también se actualizan los números y las letras que cambian en ambas zonas.
+Los lotes con piezas, vínculos físicos o numeración oficial conservan la regeneración completa
+cuando hace falta revisar sus relaciones. Cada lote confirmado se deshace en un paso.
+
+Al mover piezas o editar el nombre o color de una zona, el editor vuelve a calcular el plano
+y reutiliza los nodos SVG de los lugares que siguen iguales. La validación de las piezas
+construye una sola vez la lista de ocupantes de cada celda. Para medir estos recorridos en
+Chrome o Edge, ejecuta `node medir-render.mjs --editor`.
 
 Con el ratón, una mesa se arrastra y una sombra marca el destino encajado en la rejilla: verde si
 cabe, roja y con contorno discontinuo si no. Esc cancela un arrastre.
@@ -935,9 +949,6 @@ propias y se recuperan al recargar.
 
 - **Guardar los mapas** en un servidor, en lugar de en el navegador.
 - **Desplazar el plano** solo al arrastrar una mesa hasta el borde con zoom.
-- **Comprobar que las piezas caben con menos recorridos:** hoy se recalculan las celdas ocupadas una
-  vez por pieza, lo que con muchísimas mesas y bloques en una sala grande sería cuadrático. Con el
-  aforo máximo actual no se nota.
 - **Más formas:** escenario secundario, cabina de DJ, columna u otros obstáculos del recinto.
 
 ## Estructura física del recinto (fase 5)

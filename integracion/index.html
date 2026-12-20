@@ -326,6 +326,10 @@
           <symbol id="marca-elegida" viewBox="0 0 24 24"><path d="M8.5 11.5l2.5 2.5 4.5-4.5"></path></symbol>
           <symbol id="marca-ocupada" viewBox="0 0 24 24"><path d="M9.5 9.5l5 4.5M14.5 9.5l-5 4.5"></path></symbol>
           <symbol id="marca-bloqueada" viewBox="0 0 24 24"><path d="M8.5 11.75h7"></path></symbol>
+          <!-- El pincel comparte una marca entre las celdas de icono sencillo. -->
+          <pattern id="trama-pincel" width="1" height="1" viewBox="0 0 12 12">
+            <use class="marca" href="#marca-elegida" x="1" y="1" width="10" height="10"/>
+          </pattern>
           <!-- Cuadros de la pista de baile: una celda del plano, en cuatro cuadros. -->
           <pattern id="trama-pendiente" width="4" height="4" patternUnits="userSpaceOnUse">
             <path d="M0 4L4 0" stroke="#8492aa" stroke-width=".65" opacity=".55"></path>
