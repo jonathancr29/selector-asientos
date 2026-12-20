@@ -4,9 +4,21 @@ Cambios notables del proyecto, del más reciente al más antiguo. El formato sig
 [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/). El proyecto aún no usa números de
 versión: cada entrada se identifica por fecha y pull request.
 
-## Sin publicar — Centro de validación del editor
+## Sin publicar — Configuración comercial de boletos
 
-Rama `claude/centro-validacion`.
+Rama `claude/configuracion-comercial`.
+
+- Edición de evento, tipos, precios en MXN y sustituciones con historial propio. Selección
+  por tipo y exclusión desde la leyenda.
+- Venta individual, mesas y palcos completos, cupos por zona y exclusiones por lugar.
+  El resumen y la simulación comparten el cálculo de aforo e ingreso de todos los niveles.
+- El borrador admite las modalidades en versión 2 y conserva la versión 1 para el caso
+  individual. Las recomendaciones de validación omiten excluidos y accesos generales.
+
+## 2026-12-19 — PR #75: Centro de validación del editor
+
+[PR #75](https://github.com/jonathancr29/selector-asientos/pull/75), fusionado en `main` con el
+commit `25982f0`.
 
 - **Validación** resume todos los niveles y separa errores físicos, confirmaciones pendientes
   y recomendaciones de boletos. Los grupos llevan al nivel y al control de corrección.

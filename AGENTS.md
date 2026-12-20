@@ -40,7 +40,7 @@ autónomas es un ejemplo escrito en el archivo, no disponibilidad comercial.
 | `src/operaciones-plano.js` | Bandas, zonas, duplicación, selección y compatibilidad de mesas. |
 | `src/historial.js` | Deshacer y rehacer, con límites de estados y texto retenido. |
 | `src/eventos.js`, `src/exploracion.js` | Motor comercial puro y proyecciones y contornos del visor. |
-| `src/dibujo.js`, `src/interfaz.js`, `src/editor.js`, `src/zonas-editor.js`, `src/boletos-editor.js`, `src/vistas-editor.js`, `src/persistencia.js` | Fuentes con DOM, después de las seis partes puras. |
+| `src/dibujo.js`, `src/interfaz.js`, `src/editor.js`, `src/zonas-editor.js`, `src/boletos-editor.js`, `src/comercio-editor.js`, `src/vistas-editor.js`, `src/persistencia.js` | Fuentes con DOM, después de las seis partes puras. |
 | `construir.mjs` | Genera `index.html` y comprueba que esté sincronizado con `--check`. |
 | `src/conector.js`, `integracion/` | API de eventos y entrega generada con HTML/CSS/JS externos para CSP; no editar los archivos generados. |
 | `docs/INTEGRACION_EVENTOS_SINTAQUILLA.md` | Snapshot comercial, API pública, transporte y trabajo pendiente de servidor. |
@@ -113,7 +113,7 @@ publicar».
 
 ## Cómo editar las fuentes y el archivo generado
 
-Edita `src/`, no `index.html`: el generador sobrescribe este último. Las catorce fuentes JavaScript
+Edita `src/`, no `index.html`: el generador sobrescribe este último. Las quince fuentes JavaScript
 se concatenan en un único `<script>` clásico, sin `import` ni `export`, para conservar el ámbito y
 el orden de inicialización. `src/exploracion.js` termina en la marca «Fin de la parte sin DOM», que usa
 `pruebas.mjs`. Ejecuta `node construir.mjs` después de cada cambio y confirma con `--check`.
@@ -141,7 +141,7 @@ t = t.replace(de, () => a);   // funcion, nunca cadena
 
 El `<script>` generado une `src/modelo.js`, `src/mapas.js`, `src/operaciones-plano.js`,
 `src/historial.js`, `src/eventos.js` y `src/exploracion.js` antes del DOM. Después une
-`src/dibujo.js`, `src/interfaz.js`, `src/editor.js`, `src/zonas-editor.js`, `src/boletos-editor.js`, `src/vistas-editor.js`, `src/persistencia.js` y `src/conector.js`,
+`src/dibujo.js`, `src/interfaz.js`, `src/editor.js`, `src/zonas-editor.js`, `src/boletos-editor.js`, `src/comercio-editor.js`, `src/vistas-editor.js`, `src/persistencia.js` y `src/conector.js`,
 en ese orden. Las funciones puras comparten ámbito clásico; los archivos separan responsabilidades,
 sin importaciones en la aplicación. El generador y las mediciones se ejecutan en Node.
 Dentro de cada fuente, las secciones están separadas por
@@ -241,7 +241,7 @@ comentarios `// ----`.
   antes de registrar un solo cambio. Nunca confirmar otros lotes al revisar uno.
   Los contadores de errores y advertencias son de grupos físicos. Ambos impiden exportar
   el catálogo o congelar la revisión. Las recomendaciones de `revisionDeBoletos` se limitan
-  a los lugares libres de todos los niveles sin categoría activa. Nunca bloquear el catálogo
+  a los lugares libres de todos los niveles sin categoría activa, salvo excluidos y accesos generales. Nunca bloquear el catálogo
   por el borrador comercial. Revalidar el candidato en cada salida y conservar las dos
   lecturas del destino al congelar. Usar `conservarEscenaGenerada` al validar y al
   previsualizar la numeración. Calcular esta última solo al desplegarla, incluidos los
@@ -250,9 +250,14 @@ comentarios `// ----`.
 - **Borrador de boletos por evento.** El inspector comparte `lugaresEditor` con zonas.
   `preverBoletos` y `asignarBoletos` operan por ID sobre los lugares libres del nivel visible.
   Cambiar de zona conserva los boletos. El archivo de trabajo y el historial del evento se
-  mantienen fuera del plano y de `localStorage`. La simulación usa `cestaPrueba` y nunca
+  mantienen fuera del plano y de `localStorage`. La simulación usa `cestaPrueba` y `cantidadesPrueba` y nunca
   modifica `elegidas`, conecta el evento ni solicita reservas. No aceptar estos borradores
   parciales como snapshots de venta ni tomar sus importes como autorización de cobro.
+  `resumenComercial` comparte el aforo y los precios en centavos entre balance y simulación.
+  No recortar grupos por exclusión u ocupación ni duplicar cupos entre niveles. Conservar
+  las tarifas en pausa al excluir o pasar a general. Revalidar el cupo si cambia la geometría
+  o la exclusión. Sustituir un tipo en uso requiere otra categoría activa y un único paso de
+  historial para todas sus referencias. Conservar la lectura de borradores individuales v1.
 
 - **Zonas y lugares.** `lugaresEditor` guarda solo IDs del nivel visible, separado de
   `elegidas`, de las piezas y de la selección para entidades físicas. Cambiar nivel, recinto,

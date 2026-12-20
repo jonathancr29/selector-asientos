@@ -1,6 +1,9 @@
 // ---- Un borrador por sesion de plano. Su historial nunca se serializa con el recinto.
 const boletosPorPlano = new WeakMap();
 const cestaPrueba = new Set();
+const cantidadesPrueba = new Map();
+const entradasPrueba = new Map();
+let balanceBoletos = null;
 let borradorBoletos = null;
 let editandoBoletos = false;
 let probandoBoletos = false;
@@ -17,12 +20,22 @@ function ejemploBoletos(revision) {
   }, revision, []);
 }
 
-function iniciarBoletos(datos) {
+function fotoBoletos({ evento, categorias, asignaciones, exclusiones, generales, gruposCompletos }) {
+  return { firma: JSON.stringify({ evento, categorias: [...categorias], asignaciones: [...asignaciones],
+    exclusiones: [...exclusiones], generales: [...generales], gruposCompletos: [...gruposCompletos] }) };
+}
+
+function actualizarTipos(datos) {
   const activas = [...datos.categorias.values()].filter(c => c.activa);
   const colores = new Map(activas.map((c, i) => [c.id, i < 3 ? paletaEditor[[1, 0, 2][i]]
     : i < paletaEditor.length ? paletaEditor[i] : 'hsl(' + (i * 137 % 360) + ', 55%, 42%)']));
-  const historial = crearHistorial({ firma: JSON.stringify([...datos.asignaciones]) });
-  borradorBoletos = { ...datos, historial, colores, destino: activas[0].id };
+  datos.colores = colores;
+  if (!colores.has(datos.destino)) datos.destino = activas[0].id;
+}
+
+function iniciarBoletos(datos) {
+  borradorBoletos = { ...datos, historial: crearHistorial(fotoBoletos(datos)) };
+  actualizarTipos(borradorBoletos);
   boletosPorPlano.set(historiales[tipoActual], borradorBoletos);
 }
 
@@ -30,8 +43,11 @@ function prepararBoletos(activo) {
   if (!activo) {
     if (!borradorBoletos) return;
     borradorBoletos = null;
+    balanceBoletos = null;
     editandoBoletos = probandoBoletos = false;
     cestaPrueba.clear();
+    cantidadesPrueba.clear();
+    entradasPrueba.clear();
   } else {
     const revision = planoEditable().revisionFisica;
     const anterior = boletosPorPlano.get(historiales[tipoActual]);
@@ -57,7 +73,8 @@ function actualizarControlesBoletos() {
   actualizarEstadoEdicion();
 }
 
-const boletoDeLugar = b => b.estado === 'libre' && borradorBoletos.categorias.get(borradorBoletos.asignaciones.get(b.id));
+const boletoDeLugar = b => b.estado === 'libre' && !borradorBoletos.exclusiones.has(b.id) &&
+  borradorBoletos.categorias.get(borradorBoletos.generales.get(b.zona)?.categoriaId || borradorBoletos.asignaciones.get(b.id));
 const colorBoleto = c => borradorBoletos.colores.get(c?.id) || '#9ba7ba';
 
 function dibujarPanelBoletos() {
@@ -68,12 +85,22 @@ function dibujarPanelBoletos() {
   const leyenda = controlZona('leyenda-boletos');
   lista.replaceChildren();
   leyenda.replaceChildren();
-  function clave(c) {
-    const elemento = document.createElement('span');
+  function clave(c, excluidos = false) {
+    const elemento = document.createElement('button');
+    elemento.type = 'button';
+    elemento.disabled = probandoBoletos;
+    elemento.onclick = e => {
+      const lugares = butacasVisibles().filter(b => {
+        if (b.estado !== 'libre') return false;
+        if (c) return boletoDeLugar(b)?.id === c.id;
+        return excluidos ? borradorBoletos.exclusiones.has(b.id) : admiteAsignacion(borradorBoletos, b) && !boletoDeLugar(b);
+      });
+      seleccionarLugares(lugares, e.ctrlKey || e.metaKey, e.altKey);
+    };
     const muestra = document.createElement('span');
     muestra.className = 'color-editor';
-    muestra.style.backgroundColor = colorBoleto(c);
-    elemento.append(muestra, c?.nombre || 'Sin boleto');
+    muestra.style.backgroundColor = excluidos ? '#495266' : colorBoleto(c);
+    elemento.append(muestra, excluidos ? 'Excluido' : c?.nombre || 'Sin boleto');
     leyenda.append(elemento);
   }
   for (const c of categorias.values()) {
@@ -91,24 +118,28 @@ function dibujarPanelBoletos() {
     lista.append(opcion);
   }
   clave(null);
+  if (borradorBoletos.exclusiones.size) clave(null, true);
   actualizarCobertura();
-  if (probandoBoletos) resumirPrueba();
+  if (probandoBoletos) dibujarPrueba();
 }
 
 function actualizarCobertura() {
+  balanceBoletos = resumenComercial(borradorBoletos, butacas);
+  dibujarBalance();
   let pendientes = 0;
   let asignados = 0;
   for (const b of porId.values()) {
-    if (b.estado !== 'libre') continue;
+    if (!admiteAsignacion(borradorBoletos, b)) continue;
     if (boletoDeLugar(b)) asignados++;
     else pendientes++;
   }
   controlZona('cobertura-boletos').textContent = asignados + ' con boleto · ' + pendientes + ' sin boleto';
-  controlZona('sin-boleto').textContent = pendientes ? pendientes + ' sin boleto' : asignados ? 'Todos con boleto' : 'Sin lugares libres';
+  controlZona('sin-boleto').textContent = pendientes ? pendientes + ' sin boleto' : asignados ? 'Todos con boleto' : 'Sin pendientes';
   controlZona('sin-boleto').disabled = !pendientes;
 }
 
 function actualizarInspectorBoletos() {
+  mostrarModalidades();
   const { categorias, destino } = borradorBoletos;
   const tipo = categorias.get(destino);
   const { cambios, actuales, omitidos, reemplazos, cantidad, totalCentavos } =
@@ -119,7 +150,14 @@ function actualizarInspectorBoletos() {
   const efecto = !lugaresEditor.size ? 'Elige lugares del nivel visible.' : !cantidad ? ''
     : !cambios.length ? 'La selección ya tiene este boleto.'
     : plural(cambios.length, 'cambio', 'cambios') + (reemplazos ? ' · ' + plural(reemplazos, 'reemplazo', 'reemplazos') : '') + '.';
-  controlZona('impacto-boleto').textContent = [efecto, omitidos ? omitidos + ' sin cambiar por bloqueo u ocupación.' : ''].filter(Boolean).join(' ');
+  const causas = new Set();
+  if (omitidos) for (const id of lugaresEditor) {
+    const b = porId.get(id);
+    if (b.estado !== 'libre') causas.add(b.estado === 'ocupada' ? 'ocupación' : 'bloqueo');
+    else if (borradorBoletos.exclusiones.has(id)) causas.add('exclusión');
+    else if (borradorBoletos.generales.has(b.zona)) causas.add('acceso general');
+  }
+  controlZona('impacto-boleto').textContent = [efecto, omitidos ? omitidos + ' sin cambiar por ' + [...causas].join(', ') + '.' : ''].filter(Boolean).join(' ');
   const subtotal = controlZona('subtotal-boleto');
   subtotal.hidden = !cantidad;
   subtotal.firstElementChild.textContent = cantidad + ' × ' + dinero(tipo.precioCentavos);
@@ -136,7 +174,7 @@ function actualizarCapaBoletos(cambios) {
     const tipo = boletoDeLugar(b);
     b.nodo.style.setProperty('--zona', colorBoleto(tipo));
     b.nodo.classList.toggle('sin-boleto', !tipo);
-    b.nodo.setAttribute('aria-label', etiquetaDe(b) + etiquetaBoleto(tipo));
+    b.nodo.setAttribute('aria-label', etiquetaDe(b) + descripcionVistaEditor(b, tipo));
     b.nodo._apariencia = null;
   }
   actualizarEstadoEdicion();
@@ -154,51 +192,108 @@ function aplicarBoletos(destino) {
   if (!editandoBoletos || probandoBoletos) return;
   const resultado = asignarBoletos(borradorBoletos, porId, lugaresEditor, destino);
   if (!resultado.asignaciones) return;
-  borradorBoletos.asignaciones = resultado.asignaciones;
-  borradorBoletos.historial.registrar({ firma: JSON.stringify([...resultado.asignaciones]) });
-  actualizarCapaBoletos(resultado.cambios);
-  actualizarCobertura();
+  const mensaje = destino ? plural(resultado.cambios.length, 'boleto asignado', 'boletos asignados') + ' · ' +
+    borradorBoletos.categorias.get(destino).nombre : plural(resultado.cambios.length, 'boleto retirado', 'boletos retirados');
+  registrarBoletos({ asignaciones: resultado.asignaciones }, mensaje, resultado.cambios);
+}
+
+function registrarBoletos(cambios, mensaje, ids) {
+  Object.assign(borradorBoletos, cambios);
+  borradorBoletos.historial.registrar(fotoBoletos(borradorBoletos));
+  refrescarBoletos(ids);
+  anunciar(mensaje);
+}
+
+function refrescarBoletos(ids) {
+  if (ids) actualizarCobertura();
+  else {
+    actualizarTipos(borradorBoletos);
+    dibujarPanelBoletos();
+  }
+  actualizarCapaBoletos(ids);
   actualizarInspectorBoletos();
-  anunciar(destino ? plural(resultado.cambios.length, 'boleto asignado', 'boletos asignados') + ' · ' +
-    borradorBoletos.categorias.get(destino).nombre : plural(resultado.cambios.length, 'boleto retirado', 'boletos retirados'));
 }
 
 function restaurarBoletos(accion) {
   const estado = borradorBoletos.historial[accion]();
   if (!estado) return;
-  borradorBoletos.asignaciones = new Map(JSON.parse(estado.firma));
-  actualizarCapaBoletos();
-  actualizarCobertura();
-  actualizarInspectorBoletos();
-  anunciar(accion === 'deshacer' ? 'Asignación deshecha.' : 'Asignación rehecha.');
+  const d = JSON.parse(estado.firma);
+  Object.assign(borradorBoletos, { evento: d.evento, categorias: new Map(d.categorias), asignaciones: new Map(d.asignaciones),
+    exclusiones: new Set(d.exclusiones), generales: new Map(d.generales), gruposCompletos: new Set(d.gruposCompletos) });
+  refrescarBoletos();
+  anunciar(accion === 'deshacer' ? 'Cambio comercial deshecho.' : 'Cambio comercial rehecho.');
 }
 
 controlZona('editar-boletos').onclick = () => editarAsignaciones(true);
 controlZona('editar-zonas').onclick = () => editarAsignaciones(false);
 controlZona('asignar-boleto').onclick = () => aplicarBoletos(borradorBoletos.destino);
 controlZona('quitar-boleto').onclick = () => aplicarBoletos(null);
-controlZona('sin-boleto').onclick = () => seleccionarLugares(butacasVisibles().filter(b => b.estado === 'libre' && !boletoDeLugar(b)));
+controlZona('sin-boleto').onclick = () => seleccionarLugares(butacasVisibles().filter(b => admiteAsignacion(borradorBoletos, b) && !boletoDeLugar(b)));
 
 // ---- Simulacion local, sin tocar ni la seleccion de trabajo ni la de compra.
 function alternarPruebaBoletos(valor) {
   limpiarArea();
   cestaPrueba.clear();
+  cantidadesPrueba.clear();
+  entradasPrueba.clear();
   probandoBoletos = valor;
+  for (const boton of controlZona('leyenda-boletos').children) boton.disabled = valor;
   actualizarControlesBoletos();
   actualizarVistaEditor();
   dibujarButacas();
   reencuadrar(true);
   if (valor) {
     controlZona('titulo-prueba').textContent = controlZona('nombre-evento-editor').textContent;
-    resumirPrueba();
+    dibujarPrueba();
   }
   controlZona(valor ? 'volver-boletos' : 'vista-editor').focus();
   anunciar(valor ? 'Prueba los lugares con boleto. Esta simulación no reserva.' : ayudaSeleccionLugares);
 }
 
+function disponibleEnPrueba(b) {
+  const general = borradorBoletos.generales.get(b.zona);
+  return general ? general.cupo > 0 && !balanceBoletos.conflictos.has(b.zona) && Boolean(boletoDeLugar(b))
+    : balanceBoletos.disponibles.has(b.id);
+}
+
 function probarLugar(b) {
-  if (!boletoDeLugar(b)) return anunciar('Este lugar no está disponible en la simulación.');
-  marcarLugarEditor(cestaPrueba, b, !cestaPrueba.has(b.id));
+  if (!disponibleEnPrueba(b)) return anunciar('Este lugar no está disponible en la simulación.');
+  if (entradasPrueba.has(b.zona)) return entradasPrueba.get(b.zona).focus();
+  const agregar = !cestaPrueba.has(b.id);
+  const ids = b.grupo && borradorBoletos.gruposCompletos.has(b.grupo.id) ? balanceBoletos.grupos.get(b.grupo.id).ids : [b.id];
+  for (const id of ids) {
+    if (porId.has(id)) marcarLugarEditor(cestaPrueba, porId.get(id), agregar);
+    else if (agregar) cestaPrueba.add(id);
+    else cestaPrueba.delete(id);
+  }
+  resumirPrueba();
+}
+
+function dibujarPrueba() {
+  const panel = controlZona('generales-prueba');
+  panel.replaceChildren();
+  entradasPrueba.clear();
+  for (const [id, { cupo, categoriaId }] of borradorBoletos.generales) {
+    const tipo = borradorBoletos.categorias.get(categoriaId);
+    const etiqueta = document.createElement('label');
+    const cantidad = document.createElement('input');
+    Object.assign(cantidad, { type: 'number', min: 0, max: cupo, value: cantidadesPrueba.get(id) || 0,
+      disabled: !cupo || balanceBoletos.conflictos.has(id) });
+    cantidad.oninput = () => {
+      if (cantidad.validity.valid && cantidad.valueAsNumber > 0) cantidadesPrueba.set(id, cantidad.valueAsNumber);
+      else cantidadesPrueba.delete(id);
+      cantidad.setAttribute('aria-invalid', String(!cantidad.validity.valid));
+      resumirPrueba();
+    };
+    cantidad.onchange = () => {
+      cantidad.value = cantidadesPrueba.get(id) || 0;
+      cantidad.removeAttribute('aria-invalid');
+    };
+    etiqueta.append(nombreZonaVenta(id) + ' · ' + tipo.nombre + ' · ' + dinero(tipo.precioCentavos) +
+      (balanceBoletos.conflictos.has(id) ? ' · Revisar cupo' : ' · Máx. ' + cupo), cantidad);
+    panel.append(etiqueta);
+    entradasPrueba.set(id, cantidad);
+  }
   resumirPrueba();
 }
 
@@ -206,26 +301,38 @@ function resumirPrueba() {
   const cuenta = controlZona('cuenta-prueba');
   const porTipo = new Map();
   let total = 0;
-  for (const id of cestaPrueba) {
-    const tipo = borradorBoletos.categorias.get(borradorBoletos.asignaciones.get(id));
-    porTipo.set(tipo, (porTipo.get(tipo) || 0) + 1);
-    total += tipo.precioCentavos;
+  let lugares = 0;
+  function sumar(tipo, n) {
+    porTipo.set(tipo, (porTipo.get(tipo) || 0) + n);
+    total += tipo.precioCentavos * n;
+    lugares += n;
   }
+  for (const id of cestaPrueba) sumar(balanceBoletos.disponibles.get(id), 1);
+  for (const [id, n] of cantidadesPrueba) sumar(borradorBoletos.categorias.get(borradorBoletos.generales.get(id).categoriaId), n);
   cuenta.replaceChildren();
   for (const [tipo, n] of porTipo) {
     const linea = document.createElement('p');
     linea.textContent = tipo.nombre + ' · ' + n + ' × ' + dinero(tipo.precioCentavos);
     cuenta.append(linea);
   }
-  cuenta.append(plural(cestaPrueba.size, 'lugar', 'lugares') + ' · ' + dinero(total));
-  controlZona('vaciar-prueba').disabled = !cestaPrueba.size;
+  cuenta.append(plural(lugares, 'lugar', 'lugares') + ' · ' + dinero(total));
+  controlZona('vaciar-prueba').disabled = !lugares;
 }
 
-controlZona('vaciar-prueba').onclick = () => { cestaPrueba.clear(); dibujarButacas(); resumirPrueba(); };
+controlZona('vaciar-prueba').onclick = () => {
+  cestaPrueba.clear();
+  cantidadesPrueba.clear();
+  dibujarButacas();
+  dibujarPrueba();
+};
 controlZona('volver-boletos').onclick = () => alternarPruebaBoletos(false);
 
 // ---- El archivo de trabajo puede estar incompleto. No se carga como evento de venta.
 function descargarBoletos() {
+  if (resumenComercial(borradorBoletos, butacas).conflictos.size) {
+    controlZona('configurar-general').click();
+    return anunciar('Revisa el acceso general antes de descargar los boletos.');
+  }
   descargarDocumento(documentoBoletos(borradorBoletos, butacas), 'boletos-' + borradorBoletos.evento.id + '.json');
   borradorBoletos.historial.marcarGuardado();
   actualizarEstadoEdicion();
@@ -246,7 +353,7 @@ archivoBoletos.onchange = async () => {
   if (!editandoBoletos || probandoBoletos || sesion !== borradorBoletos) return;
   const nuevo = leerBorradorBoletos(dato, planoEditable().revisionFisica, butacas);
   if (nuevo.motivo) return anunciar(nuevo.motivo);
-  if (sesion.historial.tieneCambios() && !confirm('¿Reemplazar las asignaciones sin descargar de este evento?')) return;
+  if (sesion.historial.tieneCambios() && !confirm('¿Reemplazar los cambios sin descargar de este evento?')) return;
   iniciarBoletos(nuevo);
   dibujarPanelBoletos();
   editarAsignaciones(true);

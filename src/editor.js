@@ -1271,7 +1271,7 @@ document.getElementById('deshacer').addEventListener('click', () => restaurarEdi
 document.getElementById('rehacer').addEventListener('click', () => restaurarEdicion('rehacer'));
 document.addEventListener('keydown', (e) => {
   if (modo !== 'editor' || !(e.ctrlKey || e.metaKey) || e.altKey ||
-      e.target.closest('input:not([name="tipo-boleto"]), textarea, select, [contenteditable]')) return;
+      e.target.closest('dialog, input:not([name="tipo-boleto"]), textarea, select, [contenteditable]')) return;
   const tecla = e.key.toLowerCase();
   const accion = tecla === 'z' ? (e.shiftKey ? 'rehacer' : 'deshacer')
     : tecla === 'y' && !e.shiftKey ? 'rehacer' : null;

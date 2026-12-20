@@ -16,7 +16,7 @@ const clavesVista = {
   },
   validacion: {
     correcto: ['Sin avisos', '#288576'], pendiente: ['Por confirmar', '#ba700d'], conflicto: ['Conflicto', '#ce4153'],
-    sinBoleto: ['Sin boleto', '#7051c3'], asignado: ['Con boleto', '#288576'], excluido: ['Ocupados o bloqueados', '#687489'],
+    sinBoleto: ['Sin boleto', '#7051c3'], asignado: ['Con boleto', '#288576'], excluido: ['Fuera de asignación individual', '#687489'],
   },
 };
 const motivosRevision = {
@@ -40,7 +40,7 @@ function claveVistaEditor(b) {
   if (capaEditor === 'estructura') return b.grupo ? (b.grupo.tipo === 'palco' ? 'palco' : 'mesa')
     : b.sectorFisico ? 'sector' : 'fila';
   if (capaEditor === 'disponibilidad') return b.estado;
-  if (filtroRevision === 'sinBoleto') return b.estado !== 'libre' ? 'excluido'
+  if (filtroRevision === 'sinBoleto') return !admiteAsignacion(borradorBoletos, b) ? 'excluido'
     : revisionEditor.boletos.pendientes.has(b.id) ? 'sinBoleto' : 'asignado';
   const avisos = revisionEditor.avisos.get(b.id);
   if (!avisos) return 'correcto';
@@ -48,13 +48,19 @@ function claveVistaEditor(b) {
 }
 
 function colorVistaEditor(b, boleto) {
-  if (vistaDeBoletos()) return colorBoleto(boleto);
+  if (vistaDeBoletos()) return borradorBoletos.exclusiones.has(b.id) && b.estado === 'libre' ? '#495266' : colorBoleto(boleto);
   if (capaEditor === 'zonas') return coloresEditor.get(b.zona);
   return clavesVista[capaEditor][claveVistaEditor(b)][1];
 }
 
 function descripcionVistaEditor(b, boleto, avisos) {
-  if (vistaDeBoletos()) return b.estado === 'libre' ? etiquetaBoleto(boleto) : '';
+  if (vistaDeBoletos()) {
+    if (b.estado !== 'libre') return '';
+    if (borradorBoletos.exclusiones.has(b.id)) return ', excluido del evento';
+    const modalidad = borradorBoletos.generales.has(b.zona) ? ', acceso general por cantidad'
+      : b.grupo && borradorBoletos.gruposCompletos.has(b.grupo.id) ? ', venta por grupo completo' : '';
+    return modalidad + etiquetaBoleto(boleto);
+  }
   if (avisos) return ', ' + [...avisos].map(tipo => motivosRevision[tipo][0]).join(', ');
   if (capaEditor === 'disponibilidad' && b.estado === 'libre') return ', libre en el plano local';
   if (capaEditor === 'estructura' && b.filaFisica) return ', ' + b.filaFisica.nombre;

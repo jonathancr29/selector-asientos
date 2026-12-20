@@ -251,14 +251,113 @@ function solicitudDeSeleccionEvento(ids, evento, cantidades = new Map()) {
     cantidad: ids.size + cantidadGeneral, totalCentavos };
 }
 
-// ---- Borrador parcial para lugares individuales. Nunca habilita compra ni reservas.
+// ---- Borrador comercial. Nunca habilita compra ni reservas.
+function precioEnCentavos(texto) {
+  const partes = /^(\d+)(?:[.,](\d{1,2}))?$/.exec(texto.trim());
+  if (!partes) return null;
+  const valor = Number(partes[1]) * 100 + Number((partes[2] || '').padEnd(2, '0'));
+  return esEntero(valor, 0, PRECIO_MAXIMO) ? valor : null;
+}
+
+function cambiarCategoria(datos, id, tipo, reemplazo) {
+  const categorias = new Map(datos.categorias);
+  if (id !== null && !categorias.has(id)) return { motivo: 'Elige un tipo existente.' };
+  if (tipo) {
+    if (!categoriaValida(tipo) || (id !== null && id !== tipo.id)) return { motivo: 'Revisa el nombre y el precio en MXN.' };
+    if (id === null && categorias.has(tipo.id)) return { motivo: 'El identificador ya existe.' };
+    const nombre = tipo.nombre.trim().toLowerCase();
+    if ([...categorias.values()].some(c => c.id !== id && c.nombre.trim().toLowerCase() === nombre)) {
+      return { motivo: 'Ya existe un tipo con ese nombre.' };
+    }
+    categorias.set(tipo.id, tipo);
+  } else categorias.delete(id);
+  if (categorias.size > 20) return { motivo: 'Se admiten hasta 20 tipos de boleto.' };
+  if (![...categorias.values()].some(c => c.activa)) return { motivo: 'Conserva al menos un tipo activo.' };
+  const resultado = { categorias };
+  if (id === null || tipo?.activa) return resultado;
+  const asignaciones = new Map(datos.asignaciones);
+  const generales = new Map(datos.generales);
+  for (const [lugar, actual] of asignaciones) if (actual === id) {
+    if (!categorias.get(reemplazo)?.activa) return { motivo: 'Elige un reemplazo para los lugares asignados.' };
+    asignaciones.set(lugar, reemplazo);
+  }
+  for (const [zona, general] of generales) if (general.categoriaId === id) {
+    if (!categorias.get(reemplazo)?.activa) return { motivo: 'Elige un reemplazo para el acceso general.' };
+    generales.set(zona, { ...general, categoriaId: reemplazo });
+  }
+  return { categorias, asignaciones, generales };
+}
+
+function admiteAsignacion(datos, b) {
+  return b?.estado === 'libre' && !datos.exclusiones?.has(b.id) && !datos.generales?.has(b.zona);
+}
+
+function motivoGeneral(datos, zona, general) {
+  if (!zona) return 'La zona ya no tiene lugares. Retira el acceso general.';
+  if (zona.conGrupos) return 'La zona contiene mesas o palcos. Usa venta por lugar o por grupo.';
+  if (!datos.categorias.get(general.categoriaId)?.activa) return 'Elige un tipo activo para el acceso general.';
+  if (!esEntero(general.cupo, 0, zona.libres)) return 'El cupo debe ser un entero entre 0 y ' + zona.libres + '.';
+}
+
+// Una sola proyeccion para el balance y la simulacion. El cupo se comparte entre niveles.
+function resumenComercial(datos, lista) {
+  const zonasVenta = new Map();
+  const grupos = new Map();
+  const disponibles = new Map();
+  const porTipo = new Map();
+  const conflictos = new Map();
+  let excluidos = 0;
+  let pendientes = 0;
+  let aforo = 0;
+  let totalCentavos = 0;
+  function sumar(tipo, n) {
+    porTipo.set(tipo.id, (porTipo.get(tipo.id) || 0) + n);
+    aforo += n;
+    totalCentavos += tipo.precioCentavos * n;
+  }
+  for (const b of lista) {
+    if (!zonasVenta.has(b.zona)) zonasVenta.set(b.zona, { libres: 0, conGrupos: false });
+    const zona = zonasVenta.get(b.zona);
+    if (b.grupo) {
+      zona.conGrupos = true;
+      if (!grupos.has(b.grupo.id)) grupos.set(b.grupo.id, { zona: b.zona, ids: [], mixta: false });
+      const grupo = grupos.get(b.grupo.id);
+      if (grupo.zona !== b.zona) grupo.mixta = true;
+      if (b.estado !== 'bloqueada') grupo.ids.push(b.id);
+    }
+    if (b.estado !== 'libre') continue;
+    if (datos.exclusiones.has(b.id)) { excluidos++; continue; }
+    zona.libres++;
+    if (datos.generales.has(b.zona)) continue;
+    const tipo = datos.categorias.get(datos.asignaciones.get(b.id));
+    if (tipo?.activa) disponibles.set(b.id, tipo);
+    else pendientes++;
+  }
+  const incompletos = new Set();
+  for (const id of datos.gruposCompletos) {
+    const grupo = grupos.get(id);
+    if (!grupo) continue;
+    if (grupo.mixta || !grupo.ids.length || grupo.ids.some(lugar => !disponibles.has(lugar))) {
+      incompletos.add(id);
+      for (const lugar of grupo.ids) disponibles.delete(lugar);
+    }
+  }
+  for (const tipo of disponibles.values()) sumar(tipo, 1);
+  for (const [zona, general] of datos.generales) {
+    const motivo = motivoGeneral(datos, zonasVenta.get(zona), general);
+    if (motivo) conflictos.set(zona, motivo);
+    else sumar(datos.categorias.get(general.categoriaId), general.cupo);
+  }
+  return { zonasVenta, grupos, disponibles, porTipo, conflictos, incompletos, excluidos, pendientes, aforo, totalCentavos };
+}
+
 // Las recomendaciones comerciales nunca forman parte de los errores del catalogo.
 function revisionDeBoletos(plano, lista, borrador) {
   const niveles = new Map(nivelesDe(plano).map(n => [n.id, new Map()]));
   const pendientes = new Set();
   let libres = 0;
   for (const b of lista) {
-    if (b.estado !== 'libre') continue;
+    if (!admiteAsignacion(borrador, b)) continue;
     libres++;
     if (borrador.categorias.get(borrador.asignaciones.get(b.id))?.activa) continue;
     pendientes.add(b.id);
@@ -274,7 +373,7 @@ function revisionDeBoletos(plano, lista, borrador) {
 
 function leerBorradorBoletos(dato, revision, lugares) {
   const e = dato?.evento;
-  if (dato?.formato !== 'sintaquilla/borrador-boletos' || dato.version !== 1 ||
+  if (dato?.formato !== 'sintaquilla/borrador-boletos' || ![1, 2].includes(dato.version) ||
       !idDeEventoValido(e?.id) || typeof e.nombre !== 'string' || !e.nombre.trim() || e.nombre.length > 180 ||
       e.moneda !== 'MXN' || (e.fecha !== undefined && (typeof e.fecha !== 'string' || e.fecha.length > 80))) {
     return { motivo: 'Borrador de boletos inválido.' };
@@ -300,8 +399,27 @@ function leerBorradorBoletos(dato, revision, lugares) {
     }
     asignaciones.set(a.id, a.categoriaId);
   }
-  return { evento: { id: e.id, nombre: e.nombre, moneda: e.moneda, fecha: e.fecha,
-    revision: { recintoId: revision.recintoId, numero: revision.numero } }, categorias, asignaciones };
+  const datos = { evento: { id: e.id, nombre: e.nombre, moneda: e.moneda, fecha: e.fecha,
+    revision: { recintoId: revision.recintoId, numero: revision.numero } }, categorias, asignaciones,
+    exclusiones: new Set(), gruposCompletos: new Set(), generales: new Map() };
+  const campos = ['exclusiones', 'gruposCompletos', 'generales'];
+  if (dato.version === 1) return campos.some(k => k in dato) ? { motivo: 'Las modalidades requieren la versión 2.' } : datos;
+  if (campos.some(k => !Array.isArray(dato[k]) || dato[k].length > lugares.length)) {
+    return { motivo: 'Listas de modalidades inválidas.' };
+  }
+  const grupos = new Set(lugares.filter(b => b.grupo).map(b => b.grupo.id));
+  for (const [campo, validos] of [['exclusiones', ids], ['gruposCompletos', grupos]]) {
+    for (const id of dato[campo]) {
+      if (!validos.has(id) || datos[campo].has(id)) return { motivo: 'Lugar o grupo desconocido o repetido.' };
+      datos[campo].add(id);
+    }
+  }
+  for (const g of dato.generales) {
+    if (typeof g?.zona !== 'string' || datos.generales.has(g.zona)) return { motivo: 'Zona general inválida o repetida.' };
+    datos.generales.set(g.zona, { zona: g.zona, cupo: g.cupo, categoriaId: g.categoriaId });
+  }
+  const { conflictos } = resumenComercial(datos, lugares);
+  return conflictos.size ? { motivo: conflictos.values().next().value } : datos;
 }
 
 function documentoBoletos(borrador, lugares) {
@@ -310,8 +428,13 @@ function documentoBoletos(borrador, lugares) {
     const categoriaId = borrador.asignaciones.get(id);
     if (categoriaId) asignaciones.push({ tipo: 'lugar', id, categoriaId });
   }
-  return { formato: 'sintaquilla/borrador-boletos', version: 1, evento: borrador.evento,
+  const dato = { formato: 'sintaquilla/borrador-boletos', version: 1, evento: borrador.evento,
     categorias: [...borrador.categorias.values()], asignaciones };
+  if (!borrador.exclusiones.size && !borrador.gruposCompletos.size && !borrador.generales.size) return dato;
+  const ids = new Set(lugares.map(b => b.id));
+  const grupos = new Set(lugares.map(b => b.grupo?.id));
+  return { ...dato, version: 2, exclusiones: [...borrador.exclusiones].filter(id => ids.has(id)),
+    gruposCompletos: [...borrador.gruposCompletos].filter(id => grupos.has(id)), generales: [...borrador.generales.values()] };
 }
 
 // La vista previa y la confirmacion usan los mismos IDs visibles. null quita el boleto.
@@ -323,7 +446,7 @@ function preverBoletos(borrador, visibles, seleccion, destino) {
   let omitidos = 0;
   let reemplazos = 0;
   for (const id of seleccion) {
-    if (visibles.get(id)?.estado !== 'libre') { omitidos++; continue; }
+    if (!admiteAsignacion(borrador, visibles.get(id))) { omitidos++; continue; }
     const anterior = borrador.asignaciones.get(id) ?? null;
     actuales.add(anterior);
     if (anterior === destino) continue;

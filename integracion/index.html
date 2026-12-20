@@ -96,6 +96,43 @@
     <button id="volver-boletos" hidden>← Volver al editor</button>
     <button id="guardar-editor" class="primario">Guardar</button>
   </header>
+  <dialog id="dialogo-evento" class="interfaz-zonas" aria-labelledby="titulo-evento">
+    <form id="form-evento">
+      <h2 id="titulo-evento">Configurar evento</h2>
+      <label>Nombre del evento<input id="evento-nombre" required maxlength="180" autofocus></label>
+      <label>Fecha y hora<input id="evento-fecha" maxlength="80" placeholder="Ej. 18 abr 2027 · 20:00"></label>
+      <label>Identificador<input id="evento-id" required maxlength="100" spellcheck="false" autocomplete="off"></label>
+      <p>Usa de 3 a 100 caracteres. Comienza con una letra y usa letras sin acentos, números, guion o guion bajo.</p>
+      <label><input type="checkbox" id="evento-limpiar"> Empezar de cero con un boleto General gratuito, sin asignaciones ni modalidades</label>
+      <p role="alert" id="error-evento" hidden></p>
+      <div><button type="button" id="cancelar-evento">Cancelar</button><button class="primario">Guardar evento</button></div>
+    </form>
+  </dialog>
+  <dialog id="dialogo-tipo" class="interfaz-zonas" aria-labelledby="titulo-tipo">
+    <form id="form-tipo">
+      <h2 id="titulo-tipo">Tipos de boleto</h2>
+      <label>Tipo a configurar<select id="tipo-actual"></select></label>
+      <label>Nombre<input id="tipo-nombre" maxlength="80" required></label>
+      <label>Precio por lugar · MXN<input id="tipo-precio" inputmode="decimal" maxlength="14" placeholder="0.00" required></label>
+      <label><input type="checkbox" id="tipo-activo"> Activo para venta</label>
+      <p id="uso-tipo"></p>
+      <label id="sustitucion-tipo">Al desactivar o eliminar, sustituir en todos los niveles por<select id="tipo-reemplazo"></select></label>
+      <p role="alert" id="error-tipo" hidden></p>
+      <div><button type="button" id="eliminar-tipo">Eliminar</button><button type="button" id="cancelar-tipo">Cancelar</button><button class="primario">Guardar tipo</button></div>
+    </form>
+  </dialog>
+  <dialog id="dialogo-general" class="interfaz-zonas" aria-labelledby="titulo-general">
+    <form id="form-general">
+      <h2 id="titulo-general">Acceso general</h2>
+      <label>Zona física · todos los niveles<select id="general-zona"></select></label>
+      <p id="general-aforo"></p>
+      <label>Tipo de boleto<select id="general-tipo"></select></label>
+      <label>Cupo para la zona<input id="general-cupo" inputmode="numeric" required></label>
+      <p>Se vende por cantidad. Las asignaciones individuales quedan en pausa hasta volver a la venta por lugar.</p>
+      <p role="alert" id="error-general" hidden></p>
+      <div><button type="button" id="quitar-general">Volver a venta por lugar</button><button type="button" id="cancelar-general">Cancelar</button><button class="primario" id="aplicar-general">Aplicar cupo</button></div>
+    </form>
+  </dialog>
   <dialog id="dialogo-guardar" class="interfaz-zonas" aria-labelledby="titulo-guardar">
     <form id="form-guardar-editor">
       <h2 id="titulo-guardar">Guardar plano</h2>
@@ -402,7 +439,8 @@
   <aside class="lateral lateral-configuracion" id="lateral-configuracion" aria-label="Piezas del plano" hidden>
     <section id="inspector-editor" class="interfaz-zonas">
       <div id="compra-prueba" hidden>
-        <h2 id="titulo-prueba"></h2><p>Simulación por lugar · MXN</p>
+        <h2 id="titulo-prueba"></h2><p>Simulación local · MXN</p>
+        <div id="generales-prueba"></div>
         <div id="cuenta-prueba" role="status"></div>
         <button id="vaciar-prueba">Vaciar selección</button>
       </div>
@@ -430,7 +468,11 @@
       </div>
       <div class="panel-asignacion" id="panel-boletos" hidden>
         <div class="evento-editor"><strong id="nombre-evento-editor"></strong><p id="fecha-evento-editor"></p></div>
+        <div class="acciones-lugares">
+          <button id="configurar-evento">Editar evento</button><button id="configurar-tipos">Editar tipos</button>
+        </div>
         <fieldset><legend>Tipo de boleto · MXN</legend><div id="tipos-boleto"></div></fieldset>
+        <button id="nuevo-tipo" class="enlace-zona">＋ Crear tipo de boleto</button>
         <div class="acciones-lugares">
           <button id="sin-boleto"></button><button id="quitar-boleto">Quitar boleto</button>
         </div>
@@ -440,6 +482,23 @@
           <div id="subtotal-boleto"><span></span><strong></strong></div>
           <button class="primario" id="asignar-boleto">Asignar boleto</button>
         </div>
+        <details class="prevision-editor" id="modalidades-editor">
+          <summary>Modalidades y exclusiones</summary>
+          <p id="estado-grupos"></p>
+          <div class="acciones-lugares">
+            <button id="venta-completa">Grupo completo</button><button id="venta-individual">Individual</button>
+          </div>
+          <p id="estado-exclusiones"></p>
+          <div class="acciones-lugares">
+            <button id="excluir-lugares">Excluir</button><button id="incluir-lugares">Reincorporar</button>
+          </div>
+          <button id="configurar-general">Acceso general por zona</button>
+        </details>
+        <p id="conflictos-comercio" role="alert" hidden></p>
+        <details class="prevision-editor" id="balance-editor" open>
+          <summary>Resumen · todos los niveles</summary>
+          <div id="balance-boletos"></div>
+        </details>
         <div>
           <p>El mapa se guarda aparte. Descarga los boletos antes de salir.</p>
           <button class="enlace-zona" id="cargar-boletos">Abrir boletos</button>

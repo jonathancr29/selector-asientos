@@ -447,7 +447,8 @@
 .interfaz-zonas h2 { font-size: 15px; letter-spacing: -.25px; }
 .interfaz-zonas h3 { font-size: 13px; }
 .interfaz-zonas p { color: var(--texto-apagado); font-size: 12px; }
-.interfaz-zonas button, .interfaz-zonas input[type=text], .interfaz-zonas input:not([type]), #zonas-destino label {
+.interfaz-zonas button, .interfaz-zonas input[type=text], .interfaz-zonas input:not([type]), #zonas-destino label,
+.interfaz-zonas form select, #generales-prueba input {
   border: 1px solid var(--borde); border-radius: 7px; background: var(--fondo-control); font: inherit;
   color: inherit; min-height: 34px; padding: 6px 11px;
 }
@@ -520,7 +521,12 @@
 .en-zonas #plano .butaca.con-aviso:not(.elegida, :focus-visible) .toque { stroke: currentColor; stroke-dasharray: 2 1; stroke-width: .65; }
 .en-zonas #plano .butaca .numero-butaca { fill: var(--texto); }
 .en-zonas #leyenda-boletos:not([hidden]) { display: flex; gap: 6px 16px; flex-wrap: wrap; width: 100%; font-size: 12px; }
-#leyenda-boletos > span { display: inline-flex; align-items: center; gap: 5px; }
+#leyenda-boletos { max-height: 12dvh; overflow: auto; }
+#leyenda-boletos > button { display: inline-flex; align-items: center; gap: 5px; border: 0; font: inherit;
+  color: inherit; background: transparent; padding: 3px 1px; min-width: 0; overflow-wrap: anywhere; }
+#leyenda-boletos > button:enabled { cursor: pointer; }
+#leyenda-boletos > button:enabled:hover { text-decoration: underline; }
+#leyenda-boletos .color-editor { flex: none; }
 .selector-editor { display: flex; padding: 3px; background: var(--fondo); border-radius: 9px; }
 .selector-editor button { flex: 1; white-space: nowrap; background: transparent; border: none; padding: 4px 9px; min-height: 30px; }
 .selector-editor button[aria-pressed=true] { color: var(--realce); font-weight: 600; background: var(--fondo-panel); box-shadow: 0 1px 4px #132a5126; }
@@ -535,6 +541,22 @@
 #cobertura-boletos { grid-column: 1/-1; font-weight: 600; color: var(--realce); }
 #panel-boletos { gap: 9px; }
 #panel-boletos legend { padding-top: 2px; }
+#panel-boletos, #panel-boletos fieldset, #compra-prueba, #tipos-boleto label { min-width: 0; overflow-wrap: anywhere; }
+#tipos-boleto strong, #balance-boletos strong { white-space: nowrap; }
+#balance-editor, #modalidades-editor { border-top: 1px solid var(--borde-suave); padding-top: 6px; margin: 0; }
+#balance-boletos p { display: flex; gap: 4px; justify-content: space-between; flex-wrap: wrap; margin: 5px 0; }
+#balance-boletos strong { font-variant-numeric: tabular-nums; color: var(--texto); }
+#balance-boletos p:nth-child(2) strong { color: var(--realce); font-size: 15px; }
+#modalidades-editor .acciones-lugares { margin: 6px 0 12px; }
+#configurar-general { width: 100%; }
+#generales-prueba label { display: grid; gap: 5px; margin-top: 14px; font-size: 13px; }
+#generales-prueba input { width: 100%; }
+#generales-prueba input:invalid { outline: 2px solid #db4255; }
+.interfaz-zonas [role=alert] { color: var(--texto); border-left: 3px solid #db4255; padding: 5px 10px; }
+.interfaz-zonas form select { display: block; width: 100%; margin-top: 6px; }
+.interfaz-zonas form label { min-width: 0; }
+.interfaz-zonas form input[type=checkbox] { accent-color: var(--realce); }
+#eliminar-tipo { margin-right: auto; }
 #tipos-boleto input { accent-color: var(--acento); margin: 0; width: 16px; height: 16px; flex: none; }
 #subtotal-boleto:not([hidden]) { display: flex; align-items: center; justify-content: space-between; gap: 6px; margin-top: 8px; font-variant-numeric: tabular-nums; }
 #subtotal-boleto strong { font-size: 16px; }
