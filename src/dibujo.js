@@ -312,7 +312,9 @@ function dibujarButacas(cambios = null) {
   let siguiente = capaButacas.firstElementChild;
   const lista = cambios || indiceEditor?.visibles || butacasVisibles();
   lista.forEach((b, indice) => {
-    const numerada = (seleccionando && !probandoBoletos ? numerosEditor ?? b.butacaNumerada : b.butacaNumerada) && !b.accesoGeneral;
+    const generalPrueba = probandoBoletos && borradorBoletos.generales.has(b.zona);
+    const acceso = b.accesoGeneral || generalPrueba;
+    const numerada = (seleccionando && !probandoBoletos ? numerosEditor ?? b.butacaNumerada : b.butacaNumerada) && !acceso;
     const amplia = b.siluetaAmplia || b.butacaNumerada || b.accesoGeneral || numerada;
     const seleccionable = b.estado === 'libre';
     const elegida = probandoBoletos ? cestaPrueba.has(b.id) : seleccionando ? lugaresEditor.has(b.id)
@@ -325,7 +327,8 @@ function dibujarButacas(cambios = null) {
     const marcada = bloqueando ? b.estado === 'bloqueada' : pintando ? dePincel : elegida;
     const boleto = seleccionando && vistaDeBoletos() ? boletoDeLugar(b) : null;
     const avisos = seleccionando && !probandoBoletos && avisosDeVista(b);
-    const inactiva = probandoBoletos ? !boleto : b.accesoGeneral ? false : numerando ? false : bloqueando || pintando ? b.estado === 'ocupada' : !seleccionable;
+    const excluida = seleccionando && vistaDeBoletos() && seleccionable && borradorBoletos.exclusiones.has(b.id);
+    const inactiva = probandoBoletos ? !disponibleEnPrueba(b) : b.accesoGeneral ? false : numerando ? false : bloqueando || pintando ? b.estado === 'ocupada' : !seleccionable;
     const g = cambios ? b.nodo : anteriores.get(b.id) || nodo('g', { role: 'checkbox' });
     if (seleccionando) g.style.setProperty('--zona', colorVistaEditor(b, boleto));
     else if (g.style.length) g.style.removeProperty('--zona');
@@ -356,11 +359,11 @@ function dibujarButacas(cambios = null) {
     } else numero?.remove();
     const pieza = piezaDeButaca(b) || '';
     const clase = 'butaca' + (amplia ? ' numerada' : '') + (b.accesoGeneral ? ' acceso-general' : '') + (seleccionable ? '' : ' ' + b.estado) +
-      (avisos ? ' con-aviso' : '') + (seleccionando && vistaDeBoletos() && seleccionable && !boleto ? ' sin-boleto' : '') +
+      (avisos ? ' con-aviso' : '') + (excluida ? ' excluida' : seleccionando && vistaDeBoletos() && seleccionable && !boleto ? ' sin-boleto' : '') +
       (modo === 'editor' && herramienta === 'fisica' && seleccionFisica.has(b.id) ? ' fisica-seleccionada' : '') +
       (simple ? ' pincel-simple' : '') + (elegida ? ' elegida' : '') +
       (piezasActivas.has(pieza) && modo === 'editor' && !conButacas() ? ' de-pieza-activa' : '');
-    const etiqueta = etiquetaDe(b) + (seleccionando ? descripcionVistaEditor(b, boleto, avisos) : '') + (bloqueando
+    const etiqueta = (generalPrueba ? zonas[b.zona].nombre : etiquetaDe(b)) + (seleccionando ? descripcionVistaEditor(b, boleto, avisos) : '') + (bloqueando
       ? (b.estado === 'ocupada' ? ', ocupada' : ', bloquear')
       : pintando ? ', zona ' + zonas[b.zona].nombre + (b.estado === 'ocupada' ? ', ocupada' : '')
       : (b.accesoGeneral ? '' : b.motivoEvento ? ', ' + b.motivoEvento : seleccionable ? '' : ', ' + b.estado));
@@ -369,8 +372,8 @@ function dibujarButacas(cambios = null) {
     const apariencia = [clase, marcada, inactiva, etiqueta, tabindex, pieza].join('\u0000');
     if (g._apariencia !== apariencia) {
       g.setAttribute('class', clase);
-      g.setAttribute('role', b.accesoGeneral ? 'button' : 'checkbox');
-      if (b.accesoGeneral) g.removeAttribute('aria-checked');
+      g.setAttribute('role', acceso ? 'button' : 'checkbox');
+      if (acceso) g.removeAttribute('aria-checked');
       else g.setAttribute('aria-checked', String(marcada));
       g.setAttribute('aria-label', etiqueta);
       if (!cambios) g.setAttribute('tabindex', tabindex);

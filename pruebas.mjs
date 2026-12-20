@@ -119,6 +119,129 @@ test('boletos: el lote calcula en centavos, omite ocupacion, bloqueo y otros niv
   assert.deepEqual(a.documentoBoletos(nuevo, lugaresBoletos.slice(0, 1)).asignaciones, datosBoletos().asignaciones.slice(0, 1));
 });
 
+const inventarioVenta = () => [...lugaresBoletos, {id:'L6', estado:'libre'}, {id:'L7', estado:'libre'}]
+  .map((b, i) => ({ ...b, nivel: i === 5 ? 'n2' : 'n1', zona: i < 4 ? 'mesa' : 'pista',
+    grupo: i < 3 ? { id: 'g1', tipo: 'palco' } : null }));
+const ventaMixta = () => ({ ...datosBoletos(), version: 2, gruposCompletos:['g1'], exclusiones:['L6'],
+  generales:[{ zona:'pista', cupo:2, categoriaId:'vip' }] });
+
+test('comercial: pesos exactos, limites y edicion sin duplicar identidad o nombre', () => {
+  const a = cargar();
+  for (const [texto, valor] of [['0',0], ['1.1',110], [' 0,29 ',29], ['1000000.00',a.PRECIO_MAXIMO]]) {
+    assert.equal(a.precioEnCentavos(texto), valor);
+  }
+  for (const texto of ['', ' ', '.5', '10.', '3,123', '1e2', '-30', '1000000.01', '123x']) {
+    assert.equal(a.precioEnCentavos(texto), null, texto);
+  }
+  const datos = a.leerBorradorBoletos(ventaMixta(), revisionBoletos, inventarioVenta());
+  const nuevo = { id:'nuevo', nombre:'Estudiante', precioCentavos: 29, activa:true };
+  const crear = tipo => a.cambiarCategoria(datos, null, tipo);
+  for (const error of [{ id:'vip' }, { nombre:' vIp ' }, { precioCentavos:-1 }, { nombre:' ' }]) {
+    assert.ok(crear({ ...nuevo, ...error }).motivo);
+  }
+  assert.ok(a.cambiarCategoria(datos, 'vip', nuevo).motivo);
+  assert.ok(a.cambiarCategoria(datos, 'ausente', null).motivo);
+  assert.deepEqual(crear(nuevo).categorias.get('nuevo'), nuevo);
+  assert.equal(datos.categorias.size, 3);
+  for (let i = 3; i < 20; i++) {
+    datos.categorias = crear({ ...nuevo, nombre:'Nombre ' + i, id:'cat' + i }).categorias;
+  }
+  assert.ok(crear(nuevo).motivo);
+});
+
+test('comercial: retirar un tipo exige otro activo y sustituye lugares y cupos juntos', () => {
+  const a = cargar();
+  const datos = a.leerBorradorBoletos(ventaMixta(), revisionBoletos, inventarioVenta());
+  const original = structuredClone(datos);
+  const baja = { ...datos.categorias.get('vip'), activa:false };
+  for (const tipo of [null, baja]) {
+    for (const id of ['', 'ant', 'vip']) assert.ok(a.cambiarCategoria(datos, 'vip', tipo, id).motivo);
+    const cambio = a.cambiarCategoria(datos, 'vip', tipo, 'cor');
+    assert.equal(cambio.categorias.has('vip'), !!tipo);
+    assert.deepEqual([...cambio.asignaciones.values()], ['cor','cor']);
+    assert.equal(cambio.generales.get('pista').categoriaId, 'cor');
+    assert.ok(a.cambiarCategoria(cambio, 'cor', null).motivo);
+  }
+  assert.ok(a.cambiarCategoria({ ...datos, asignaciones:new Map() }, 'vip', baja).motivo);
+  assert.ok(a.cambiarCategoria({ ...datos, generales:new Map() }, 'vip', baja).motivo);
+  const sinUso = { ...datos, asignaciones:new Map(), generales:new Map() };
+  const ultimo = a.cambiarCategoria(sinUso, 'cor', null);
+  assert.ok(a.cambiarCategoria(ultimo, 'vip', baja).motivo);
+  assert.ok(a.cambiarCategoria(ultimo, 'vip', null).motivo);
+  assert.deepEqual(datos, original);
+});
+
+test('comercial: grupos completos no se recortan y el mismo cupo se suma una sola vez', () => {
+  const a = cargar();
+  const lista = inventarioVenta();
+  const datos = a.leerBorradorBoletos(ventaMixta(), revisionBoletos, lista);
+  const balance = () => a.resumenComercial(datos, lista);
+  const r = balance();
+  assert.deepEqual([...r.disponibles.keys()], ['L0','L1']);
+  assert.deepEqual([r.aforo, r.totalCentavos, r.excluidos, r.pendientes], [4,37035,1,0]);
+  assert.deepEqual([...r.porTipo], [['vip',3], ['cor',1]]);
+  assert.deepEqual(r.grupos.get('g1').ids, ['L0','L1']);
+  assert.equal(r.zonasVenta.get('pista').libres, 3);
+  assert.equal(r.zonasVenta.get('mesa').libres, 2);
+  for (const cambiar of [() => datos.exclusiones.add('L1'), () => lista[1].estado = 'ocupada',
+    () => lista[1].zona = 'otra', () => datos.asignaciones.delete('L1')]) {
+    cambiar();
+    assert.equal(balance().aforo, 2);
+    assert.deepEqual([...balance().incompletos], ['g1']);
+    datos.exclusiones.delete('L1');
+    Object.assign(lista[1], inventarioVenta()[1]);
+  }
+  assert.equal(balance().pendientes, 1);
+  datos.gruposCompletos.clear();
+  assert.equal(balance().aforo, 3);
+  datos.exclusiones.add('L4');
+  datos.exclusiones.add('L5');
+  assert.equal(balance().aforo, 1);
+  assert.equal(balance().conflictos.size, 1);
+});
+
+test('comercial: exclusiones y generales suspenden asignaciones sin contaminar los pendientes', () => {
+  const a = cargar();
+  const lista = inventarioVenta();
+  const datos = a.leerBorradorBoletos(ventaMixta(), revisionBoletos, lista);
+  datos.exclusiones.add('L0');
+  datos.asignaciones.set('L4', 'vip');
+  const visibles = new Map(lista.map(b => [b.id,b]));
+  const efecto = a.asignarBoletos(datos, visibles, new Set(visibles.keys()), null);
+  assert.deepEqual(efecto.cambios, ['L1']);
+  assert.deepEqual([...efecto.asignaciones], [['L0','vip'], ['L4','vip']]);
+  datos.asignaciones.clear();
+  const revision = () => a.revisionDeBoletos({ niveles:[{id:'n1'}, {id:'n2'}] }, lista, datos);
+  assert.deepEqual([...revision().pendientes], ['L1']);
+  datos.generales.clear();
+  assert.deepEqual([...revision().pendientes], ['L1','L4','L5','L7']);
+});
+
+test('comercial: archivo v2 exige referencias vigentes, cupo entero, zona sin grupos y tipo activo', () => {
+  const a = cargar();
+  const lista = inventarioVenta();
+  const leer = d => a.leerBorradorBoletos(d, revisionBoletos, lista);
+  const dato = ventaMixta();
+  assert.deepEqual(a.documentoBoletos(leer(dato), lista), dato);
+  const reducido = a.documentoBoletos(leer(dato), lista.filter(b => !b.grupo && b.id !== 'L6'));
+  assert.deepEqual([reducido.exclusiones, reducido.gruposCompletos], [[],[]]);
+  for (const cupo of [0,3]) {
+    dato.generales[0].cupo = cupo;
+    assert.equal(leer(dato).generales.get('pista').cupo, cupo);
+  }
+  for (const cambiar of [
+    d => d.version = 1, d => d.version = 3, d => delete d.generales, d => d.exclusiones = null,
+    d => d.gruposCompletos = ['x'], d => d.gruposCompletos.push('g1'), d => d.exclusiones.push('L6'),
+    d => d.exclusiones.push('x'), d => d.generales.push(d.generales[0]), d => d.generales[0] = null,
+    d => d.generales[0].zona = 'otra', d => d.generales[0].zona = 'mesa', d => d.generales[0].categoriaId = 'ant',
+    ...[-1, 1.5, '2', 4].map(n => d => d.generales[0].cupo = n),
+  ]) {
+    const mal = ventaMixta();
+    cambiar(mal);
+    assert.ok(leer(mal).motivo, String(cambiar));
+  }
+});
+
 // Preparacion de casos: estos atajos no forman parte de la aplicacion entregada.
 const rejillaDePrueba = (api, { ancho, pasillos = 'ninguno' }) =>
   api.rejillaDeBloques(api.distribucionDePasillos(pasillos, ancho));

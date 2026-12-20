@@ -27,10 +27,9 @@ configuraciones ni credenciales del evento en el mapa o en `localStorage`.
 ## Borrador de boletos
 
 En **Zonas y lugares → Boleto**, **Descargar boletos** genera un archivo de trabajo para
-asignar categorías por lugar. Para preparar un evento, parte de ese archivo del recinto
-guardado, conserva su revisión, indica la identidad del evento y sustituye las categorías
-de ejemplo. Puedes empezar con la lista de asignaciones vacía. **Abrir boletos** valida
-el archivo completo antes de reemplazar el borrador.
+configurar el evento sobre el recinto guardado. El inspector permite editar la identidad,
+los tipos, las tarifas y las modalidades. **Abrir boletos** valida el archivo completo
+antes de reemplazar el borrador. Para venta individual sin exclusiones se conserva la versión 1.
 
 ```json
 {
@@ -57,6 +56,25 @@ e identidad del evento y al menos una activa. Cada ID de lugar debe existir en l
 abierta y aparecer como máximo una vez, vinculado a una categoría activa. La exportación
 recorre los lugares vigentes de todos los niveles. Los bloqueos u ocupaciones suspenden
 la edición y la simulación del lugar sin borrar su asignación anterior.
+
+Con exclusiones, grupos completos o acceso general se escribe la versión 2 del **borrador**.
+Conserva los campos anteriores y exige estas tres listas, incluso si alguna está vacía.
+
+```json
+{
+  "version": 2,
+  "exclusiones": ["luneta-A2"],
+  "gruposCompletos": ["M1"],
+  "generales": [{ "zona": "pista", "cupo": 50, "categoriaId": "vip" }]
+}
+```
+
+Cada lista admite una entrada por identificador físico vigente. Los demás grupos se venden
+individualmente. El cupo es entero, compartido por zona, y no excede sus lugares libres
+sin excluir. Requiere una categoría activa y una zona sin grupos. El borrador puede conservar
+asignaciones individuales suspendidas en zonas generales para recuperar la distribución
+anterior. **No** trasladarlas a las asignaciones del snapshot. La simulación usa cantidades
+por zona sin asignar IDs de lugar. Los precios se guardan en centavos enteros de MXN.
 
 Este archivo puede tener lugares sin asignar. No se entrega a la API de compra. Para usar
 las asignaciones en un evento real, el anfitrión debe validar permisos, revisión publicada

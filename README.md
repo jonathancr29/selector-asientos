@@ -271,7 +271,7 @@ Pulsa un filtro para activarlo o vuelve a pulsarlo para recuperar la lista del r
 |---|---|---|
 | Errores | Nombres provisionales, vacíos o repetidos, grupos en varias zonas y etiquetas repetidas o incompletas | Edita el nombre, elige una zona común o selecciona el ID y abre la herramienta de numeración. |
 | Advertencias | Asignaciones antiguas sin confirmar | Comprueba la ubicación de todo el grupo antes de pulsar **Confirmar zona física**. La confirmación afecta solo a esos IDs y se deshace en un paso. |
-| Recomendaciones | Lugares libres sin tipo de boleto activo en el borrador del evento | Elige un grupo por nivel y zona y asigna el tipo de boleto. Los bloqueados y ocupados quedan fuera. |
+| Recomendaciones | Lugares libres sin tipo de boleto activo en el borrador del evento | Elige un grupo por nivel y zona y asigna el tipo de boleto. Se omiten los bloqueados, ocupados, excluidos y las zonas de acceso general. |
 
 Elige un grupo o pulsa **Revisar siguiente** para abrir su nivel y encuadrar los lugares.
 Cambiar la selección cancela la revisión en curso. Los errores y las advertencias impiden
@@ -289,21 +289,43 @@ su JSON mientras lo corriges. Descarga los boletos por separado antes de congela
 
 1. Guarda el mapa con un nombre para poder reabrir la misma revisión. En **Zonas y lugares**,
    selecciona una zona, fila o conjunto de lugares y pulsa **Boleto** en el inspector.
-2. Prueba **Noche de jazz** con VIP, Preferente y General o usa **Abrir boletos** para cargar
-   el [borrador de tu evento](docs/INTEGRACION_EVENTOS_SINTAQUILLA.md#borrador-de-boletos).
-   Los tipos y sus precios vienen del archivo. La categoría General del ejemplo se asigna por
-   lugar y es independiente de la venta de acceso general por cantidad.
-3. Elige el tipo y revisa cambios, reemplazos y subtotal en MXN. El subtotal cubre todos los
+2. Prueba **Noche de jazz**, usa **Abrir boletos** para cargar el
+   [borrador de tu evento](docs/INTEGRACION_EVENTOS_SINTAQUILLA.md#borrador-de-boletos)
+   o pulsa **Editar evento** para definir nombre, fecha e identificador. Marca **Empezar de cero**
+   para quitar las asignaciones, modalidades y tipos anteriores y comenzar con una cortesía General.
+3. Con **Crear tipo de boleto** y **Editar tipos** configura hasta 20 categorías. Usa precios en
+   MXN de 0 a 1.000.000 con hasta dos decimales, por ejemplo `250,50`. Cada lugar tiene como
+   máximo una tarifa activa. Cambiar el precio actualiza todo el evento. Para desactivar o eliminar
+   un tipo en uso elige su reemplazo, incluidas las asignaciones en pausa. Conserva un tipo activo.
+4. Elige el tipo y revisa cambios, reemplazos y subtotal en MXN. El subtotal cubre todos los
    lugares libres seleccionados, incluidos los que ya tienen ese tipo. **Asignar boleto**
-   cambia solo los necesarios. Los bloqueados y ocupados quedan fuera. **Quitar boleto**
+   cambia solo los necesarios. Se omiten ocupados, bloqueados, excluidos y accesos generales. **Quitar boleto**
    retira la asignación de los libres seleccionados. El botón **sin boleto** selecciona los
-   pendientes del nivel visible.
-4. Alterna **Zonas** y **Boletos** sobre el plano para comparar los colores sin perder la
+   pendientes del nivel visible. La leyenda de boletos permite seleccionar por tipo o exclusión.
+5. Alterna **Zonas** y **Boletos** sobre el plano para comparar los colores sin perder la
    selección. Cambiar la zona física conserva el boleto por ID. Deshacer y rehacer actúan
    en el historial del panel activo, con un paso por lote.
-5. Desde **Boleto**, abre **Vista previa** para probar los lugares con boleto y ver el total.
-   **Volver al editor** descarta la cesta de prueba. La simulación es individual y local.
-   No consulta disponibilidad ni envía reservas.
+6. Desde **Boleto**, abre **Vista previa** para probar la compra. **Volver al editor** descarta
+   la cesta de prueba. La simulación usa los estados de ejemplo del plano, sin consultar
+   disponibilidad ni enviar reservas.
+
+#### Modalidades y exclusiones
+
+- **Grupo completo** aplica a cada mesa o palco tocado por la selección. Asigna los boletos
+  por lugar. La simulación suma los precios de todo el grupo y lo elige o suelta de una vez.
+  Se omiten los bloqueados físicamente. Con un integrante ocupado, excluido o sin tarifa, o con
+  zonas mezcladas, el conjunto sale de la venta. **Individual** permite vender por separado.
+- **Excluir** retira los lugares libres seleccionados de esta función y conserva sus tarifas.
+  **Reincorporar** los devuelve sin cambiar los bloqueos físicos.
+- **Acceso general por zona** vende por cantidad, con un solo tipo y un cupo compartido por
+  todos los niveles. La zona no puede contener mesas ni palcos. El cupo va de cero al número
+  de lugares libres sin excluir. Si el plano o las exclusiones reducen ese máximo, revisa el cupo
+  antes de descargar. **Volver a venta por lugar** recupera las tarifas individuales en pausa.
+  El tipo llamado General por sí solo nunca activa esta modalidad.
+
+El **Resumen** suma los lugares individuales en venta, los grupos completos disponibles y
+los cupos válidos una sola vez. Muestra pendientes, exclusiones, aforo e ingreso potencial
+por tipo y en total para todos los niveles. Es una estimación local de venta bruta.
 
 **Descargar boletos** guarda el borrador de todos los niveles en un JSON aparte. Para seguir
 después de recargar, abre el mapa guardado y vuelve a cargar ese JSON. Descárgalo antes de

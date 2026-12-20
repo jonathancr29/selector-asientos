@@ -1747,6 +1747,154 @@ test('interfaz: guardado, recarga, importacion, grupo, teclado y accesibilidad',
       assert.deepEqual(resultado, [false,74,true,true,'Catálogo de 84 lugares validado y exportado.', 'borrador','vista','publicada']);
     });
 
+    await t.test('comercial: crear evento y tipo, editar precio, desactivar con reemplazo y deshacer sin tocar el mapa', async () => {
+      await abrirEditor();
+      const plano = await protocolo.evaluar('fotoDelPlano().firma');
+      await gestoLugar('luneta-A2');
+      await protocolo.evaluar(`
+        controlZona('editar-boletos').click(); controlZona('configurar-evento').click();
+        controlZona('evento-nombre').value = 'Concierto';
+        controlZona('evento-id').value = 'concierto_1';
+        controlZona('evento-fecha').value = 'Viernes';
+        controlZona('evento-limpiar').click();
+        controlZona('form-evento').requestSubmit();
+        controlZona('nuevo-tipo').click();
+        controlZona('tipo-nombre').value = 'Estudiante';
+        controlZona('tipo-precio').value = '10.009';
+        controlZona('form-tipo').requestSubmit();
+      `);
+      assert.deepEqual(await protocolo.evaluar(`[controlZona('dialogo-tipo').open, controlZona('error-tipo').hidden,
+        borradorBoletos.evento.nombre, borradorBoletos.categorias.size]`), [true,false,'Concierto',1]);
+      await protocolo.evaluar(`
+        controlZona('tipo-precio').value = '10,29'; controlZona('form-tipo').requestSubmit();
+        controlZona('asignar-boleto').click();
+        controlZona('configurar-tipos').click(); controlZona('tipo-precio').value = '15.45';
+        controlZona('form-tipo').requestSubmit();
+      `);
+      const monto = () => protocolo.evaluar(`[balanceBoletos.totalCentavos, borradorBoletos.asignaciones.get('luneta-A2')]`);
+      assert.deepEqual(await monto(), [1545,'tipo_1']);
+      await protocolo.evaluar(`
+        controlZona('configurar-tipos').click(); controlZona('tipo-activo').click();
+        controlZona('form-tipo').requestSubmit();
+      `);
+      assert.match(await protocolo.evaluar('controlZona("error-tipo").textContent'), /reemplazo/);
+      await protocolo.evaluar(`controlZona('tipo-reemplazo').value = 'general'; controlZona('form-tipo').requestSubmit()`);
+      assert.deepEqual(await monto(), [0,'general']);
+      await protocolo.evaluar(`controlZona('deshacer').click(); controlZona('deshacer').click()`);
+      assert.deepEqual(await monto(), [1029,'tipo_1']);
+      await protocolo.evaluar(`controlZona('rehacer').click(); controlZona('rehacer').click(); controlZona('configurar-tipos').click();
+        controlZona('tipo-actual').value = 'tipo_1'; mostrarTipo();
+        const confirmarTipo = window.confirm;
+        try { window.confirm = () => true; controlZona('eliminar-tipo').click(); }
+        finally { window.confirm = confirmarTipo; }`);
+      assert.equal(await protocolo.evaluar('borradorBoletos.categorias.size'), 1);
+      assert.equal(await protocolo.evaluar('fotoDelPlano().firma'), plano);
+      await protocolo.evaluar('borradorBoletos.historial.marcarGuardado()');
+    });
+
+    await t.test('comercial: venta completa, exclusion y simulacion de la mesa sin recortar el grupo', async () => {
+      await abrirEditor();
+      await gestoLugar('M1-N1');
+      const n = await protocolo.evaluar(`(() => {
+        controlZona('editar-boletos').click(); controlZona('grupo-lugares').click();
+        controlZona('asignar-boleto').click(); controlZona('modalidades-editor').open = true;
+        controlZona('venta-completa').click();
+        controlZona('vista-editor').click();
+        return lugaresEditor.size;
+      })()`);
+      assert.ok(n > 1);
+      await gestoLugar('M1-N1');
+      assert.deepEqual(await protocolo.evaluar('[cestaPrueba.size, balanceBoletos.aforo, balanceBoletos.totalCentavos]'), [n,n,n*120000]);
+      await gestoLugar('M1-N1');
+      assert.equal(await protocolo.evaluar('cestaPrueba.size'), 0);
+      await protocolo.evaluar(`controlZona('volver-boletos').click(); controlZona('limpiar-lugares').click()`);
+      await gestoLugar('M1-N1');
+      await protocolo.evaluar(`controlZona('excluir-lugares').click(); controlZona('vista-editor').click()`);
+      await gestoLugar('M1-N2');
+      assert.deepEqual(await protocolo.evaluar(`[balanceBoletos.aforo, balanceBoletos.excluidos, cestaPrueba.size,
+        porId.get('M1-N2').nodo.getAttribute('aria-disabled')]`), [0,1,0,'true']);
+      await protocolo.evaluar(`controlZona('volver-boletos').click(); controlZona('venta-individual').click()`);
+      assert.equal(await protocolo.evaluar('balanceBoletos.aforo'), n-1);
+      await protocolo.evaluar(`controlZona('incluir-lugares').click(); borradorBoletos.historial.marcarGuardado()`);
+      assert.equal(await protocolo.evaluar('balanceBoletos.aforo'), n);
+    });
+
+    await t.test('comercial: cupo compartido, recomendacion, cantidades sin IDs y reapertura del archivo v2', async () => {
+      await abrirEditor();
+      await gestoLugar('luneta-A2');
+      await protocolo.evaluar(`
+        controlZona('editar-boletos').click(); controlZona('asignar-boleto').click();
+        controlZona('modalidades-editor').open = true; controlZona('configurar-general').click();
+        controlZona('general-cupo').value = '34'; controlZona('form-general').requestSubmit();
+      `);
+      assert.match(await protocolo.evaluar('controlZona("error-general").textContent'), /33/);
+      await protocolo.evaluar(`
+        controlZona('general-cupo').value = '3'; controlZona('form-general').requestSubmit();
+        controlZona('capa-validacion').click();
+      `);
+      assert.deepEqual(await protocolo.evaluar(`[balanceBoletos.aforo, balanceBoletos.pendientes, revisionEditor.boletos.pendientes.size,
+        controlZona('asignar-boleto').disabled]`), [3,41,41,true]);
+      await protocolo.evaluar(`controlZona('vista-editor').click()`);
+      await gestoLugar('luneta-A2');
+      assert.equal(await protocolo.evaluar('document.activeElement === entradasPrueba.get("luneta")'), true);
+      const cantidad = n => protocolo.evaluar(`(() => {
+        const entrada = entradasPrueba.get('luneta');
+        entrada.value = ${n}; entrada.dispatchEvent(new Event('input'));
+        return [cantidadesPrueba.get('luneta'), cestaPrueba.size, controlZona('cuenta-prueba').textContent];
+      })()`);
+      for (const n of [4,1.5,-1]) assert.equal((await cantidad(n))[0], null);
+      const prueba = await cantidad(2);
+      assert.deepEqual(prueba.slice(0,2), [2,0]);
+      assert.match(prueba[2], /2 lugares.*2,400/);
+      await protocolo.evaluar(`controlZona('volver-boletos').click(); controlZona('editar-boletos').click()`);
+      const datos = await protocolo.evaluar(`(() => {
+        const original = descargarDocumento;
+        let dato;
+        try { descargarDocumento = d => { dato = d; }; controlZona('guardar-editor').click(); }
+        finally { descargarDocumento = original; }
+        return dato;
+      })()`);
+      assert.equal(datos.version, 2);
+      assert.deepEqual(datos.generales, [{zona:'luneta', categoriaId:'vip', cupo:3}]);
+      await protocolo.evaluar(`controlZona('configurar-general').click(); controlZona('quitar-general').click()`);
+      assert.equal(await protocolo.evaluar('balanceBoletos.aforo'), 1);
+      await protocolo.evaluar(`(async () => {
+        borradorBoletos.historial.marcarGuardado();
+        const archivos = new DataTransfer();
+        archivos.items.add(new File([${JSON.stringify(JSON.stringify(datos))}], 'evento.json'));
+        archivoBoletos.files = archivos.files;
+        await archivoBoletos.onchange();
+      })()`);
+      assert.deepEqual(await protocolo.evaluar(`[balanceBoletos.aforo, cantidadesPrueba.size, [...elegidas], eventoConectado]`), [3,0,['luneta-A1'],null]);
+      await protocolo.enviar('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 1, mobile: true });
+      await protocolo.evaluar(`controlZona('configurar-general').click()`);
+      assert.equal(await protocolo.evaluar('document.documentElement.scrollWidth <= window.innerWidth && controlZona("dialogo-general").scrollWidth <= controlZona("dialogo-general").clientWidth'), true);
+    });
+
+    await t.test('comercial: elegir por leyenda y corregir un cupo que deja de caber tras excluir', async () => {
+      await abrirEditor();
+      await gestoLugar('luneta-A2');
+      await protocolo.evaluar(`
+        controlZona('editar-boletos').click(); controlZona('asignar-boleto').click();
+        controlZona('limpiar-lugares').click(); controlZona('leyenda-boletos').firstElementChild.click();
+      `);
+      assert.deepEqual(await protocolo.evaluar('[...lugaresEditor]'), ['luneta-A2']);
+      await protocolo.evaluar(`
+        controlZona('modalidades-editor').open = true; controlZona('configurar-general').click();
+        controlZona('form-general').requestSubmit(); controlZona('excluir-lugares').click();
+        controlZona('limpiar-lugares').click(); controlZona('leyenda-boletos').lastElementChild.click();
+        controlZona('guardar-editor').click();
+      `);
+      assert.deepEqual(await protocolo.evaluar(`[[...lugaresEditor], balanceBoletos.aforo, balanceBoletos.conflictos.size,
+        controlZona('dialogo-general').open, controlZona('general-cupo').value, borradorBoletos.historial.tieneCambios()]`),
+      [['luneta-A2'],0,1,true,'33',true]);
+      await protocolo.evaluar(`controlZona('general-cupo').value = '32'; controlZona('form-general').requestSubmit()`);
+      assert.equal(await protocolo.evaluar('balanceBoletos.aforo'), 32);
+      await protocolo.evaluar(`controlZona('deshacer').click(); controlZona('deshacer').click()`);
+      assert.deepEqual(await protocolo.evaluar(`[balanceBoletos.aforo, balanceBoletos.excluidos, balanceBoletos.conflictos.size]`), [33,0,0]);
+      await protocolo.evaluar('borradorBoletos.historial.marcarGuardado()');
+    });
+
     assert.deepEqual(protocolo.excepciones, [], 'errores JavaScript en el navegador');
   } finally {
     protocolo?.socket.close();
