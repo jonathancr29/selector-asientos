@@ -9,7 +9,7 @@ Las decisiones nuevas de separación física/comercial y venta agrupada se recog
 [Contrato de recinto, evento y conector](CONTRATO_RECINTO_EVENTO.md), que prevalece en esas
 materias. Las secciones siguientes conservan el contexto histórico de la integración inicial.
 
-**Estado actual:** el selector exporta un catálogo físico versión 5 sin precios y mapas versión 8
+**Estado actual:** el selector exporta un catálogo físico versión 5 sin precios y mapas versión 9
 con ubicación completa, grupos físicos, geometría libre, identidad, numeración y revisiones.
 Precios y venta completa anteriores son antecedentes de
 migración, no políticas activas. El conector admite tarifas externas, aforo parcial y grupos;

@@ -14,9 +14,9 @@ let escalaRejilla = 0;
 function dibujarHoja() {
   superficieHoja.setAttribute('x', PASO);
   superficieHoja.setAttribute('y', 0);
-  superficieHoja.setAttribute('width', salaActual.ancho * PASO);
-  superficieHoja.setAttribute('height', salaActual.alto * PASO);
-  document.getElementById('tamano-hoja').textContent = salaActual.ancho + ' × ' + salaActual.alto + ' celdas';
+  superficieHoja.setAttribute('width', salaActual.hoja.ancho * PASO);
+  superficieHoja.setAttribute('height', salaActual.hoja.alto * PASO);
+  document.getElementById('tamano-hoja').textContent = salaActual.hoja.ancho + ' × ' + salaActual.hoja.alto + ' celdas';
 }
 
 // Una trama para toda la hoja. Al alejar, espaciar las referencias en
@@ -50,8 +50,8 @@ function dibujarMedidasHoja(escala, derecha, margenPx) {
     grupo.querySelector('text').textContent = n;
     grupo.querySelector('path').setAttribute('d', `M${-mitad} -4v8m0 -4H-19M19 0H${mitad}m0 -4v8`);
   }
-  cota('cota-ancho', salaActual.ancho, (1 + salaActual.ancho / 2) * PASO, -separacion / escala, 0);
-  cota('cota-alto', salaActual.alto, derecha + separacion / escala, salaActual.alto * PASO / 2, -90);
+  cota('cota-ancho', salaActual.hoja.ancho, (1 + salaActual.hoja.ancho / 2) * PASO, -separacion / escala, 0);
+  cota('cota-alto', salaActual.hoja.alto, derecha + separacion / escala, salaActual.hoja.alto * PASO / 2, -90);
 }
 
 function elegirCuadricula(tipo) {

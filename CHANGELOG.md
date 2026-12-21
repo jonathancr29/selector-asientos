@@ -4,9 +4,21 @@ Cambios notables del proyecto, del más reciente al más antiguo. El formato sig
 [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/). El proyecto aún no usa números de
 versión: cada entrada se identifica por fecha y pull request.
 
-## Sin publicar — Hoja y cuadrícula del editor
+## Sin publicar — Dimensiones independientes de la hoja
 
-Rama `claude/hoja-del-plano`.
+Rama `claude/dimensiones-hoja`.
+
+- Cada nivel admite cuatro tamaños predefinidos o medidas enteras de 5 a 300 celdas por lado.
+  Los mapas en blanco nuevos comienzan en 30 × 20. Ampliar deja espacio libre para piezas.
+- Las reducciones que cortarían contenido indican el mínimo necesario. Ancho y alto se
+  confirman, deshacen y rehacen juntos.
+- El formato 9 conserva la hoja personalizada en el navegador y en JSON. Los mapas previos
+  mantienen sus dimensiones y las revisiones de versión 8 conservan su huella.
+
+## 2026-12-21 — PR #80: Hoja y cuadrícula del editor
+
+[PR #80](https://github.com/jonathancr29/selector-asientos/pull/80), fusionado en `main` con el
+commit `34c45ec`.
 
 - El borde de la hoja delimita las celdas de cada nivel. El fondo exterior se distingue en
   ambos temas. La cuadrícula de puntos o líneas sigue el zoom y el desplazamiento del plano.

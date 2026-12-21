@@ -222,8 +222,12 @@ comentarios `// ----`.
 
 ## Reglas que no se deben romper
 
-- **Hoja del editor.** La superficie va de la columna 1 a `salaActual.ancho` y de la fila 0
-  a `salaActual.alto - 1`. El margen de rótulos no es una celda útil. El patrón comparte
+- **Hoja del editor.** La superficie va de la columna 1 a `salaActual.hoja.ancho` y de la fila 0
+  a `salaActual.hoja.alto - 1`. Usa `anchoUtil` y `sala.filas` al colocar piezas. Reserva
+  `sala.ancho` y `sala.alto` para la distribución y las bandas. Cambiar la hoja conserva el
+  origen, el escenario, los pasillos y el inventario. Solo se recorta el fondo de un lienzo
+  con un espacio único sin guías ni zona. Valida la huella de piezas y regiones giradas.
+  El margen de rótulos no es una celda útil. El patrón comparte
   `PASO` y el `viewBox` con las piezas. Al espaciar referencias, mantén los puntos en centros
   de celda y las líneas en bordes. La hoja no recibe eventos ni se muestra al comprar o simular.
   La presentación es temporal. Al volver a un piso restaura el zoom relativo al encuadre
@@ -450,7 +454,7 @@ comentarios `// ----`.
   `ANCHO_MAXIMO` (300), que es tambien el tope del escenario (`ESCENARIO_ANCHO_MAXIMO`), porque un
   escenario tiene que poder cruzar la sala entera. Lo que **no** sube con ellos es lo que se coloca
   como pieza: `ANCHO_BLOQUE_MAXIMO` (40) y `FORMA_ANCHO_MAXIMO` (40) son de un bloque o una forma
-  suelta, no de la sala. El ancho del lienzo lo topa `BUTACAS_POR_BLOQUE`, porque un lienzo es un
+  suelta, no de la sala. El ancho de bandas del lienzo lo topa `BUTACAS_POR_BLOQUE`, porque es un
   bloque unico. **El aforo sigue topado en `BUTACAS_MAXIMAS` (20.000)**: subir el ancho cambia la
   forma del recinto, no cuanta gente cabe.
 - **El tope de acercamiento va en celdas, no en veces:** `VISTA_MINIMA` (`ANCHO_SALA * PASO`) es lo
@@ -683,7 +687,10 @@ comentarios `// ----`.
   descartan los campos desconocidos y se comprueba que las mesas quepan. No se confía en el archivo.
 - **Las bloqueadas son una lista de ids** (`plano.bloqueadas`). `bloqueadasAlFinal` de las plantillas
   solo se usa si no hay lista.
-- **Formato del mapa, versión 8:** sectores, filas físicas y palcos independientes del dibujo.
+- **Formato del mapa, versión 9.** La propiedad opcional `hoja` pertenece a cada nivel y entra
+  en `huellaRevision`. Si falta, deriva las medidas de la distribución sin escribirlas al
+  guardar. Los mapas anteriores conservan su tamaño y las revisiones de versión 8 su huella.
+  La versión 8 incorporó sectores, filas físicas y palcos independientes del dibujo.
   La versión 7 añadió niveles y regiones independientes, filas libres y correcciones.
   La versión 6 añadió inventario físico, numeración oficial, IDs retirados y revisiones.
   La versión 5 quitó precios activos y venta completa activa; conserva

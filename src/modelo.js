@@ -213,8 +213,12 @@ const mixta = (pasillos, nombre) => ({
 // Un lienzo: sin pasillos (una sola columna de bloques; el pasillo es el hueco que
 // se deja entre piezas), sin escenario y con un solo espacio vacio. Su ancho se
 // cambia con cambiarAnchoLienzo.
-const ANCHO_LIENZO = 20;
-const ALTO_LIENZO = 10;
+const ANCHO_LIENZO = 30;
+const ALTO_LIENZO = 20;
+const LADO_MINIMO_HOJA = 5;
+const LADO_MAXIMO_HOJA = 300;
+const ladoDeHojaValido = n => esEntero(n, LADO_MINIMO_HOJA, LADO_MAXIMO_HOJA);
+const datosHoja = p => p.hoja ? { hoja: { ancho: p.hoja.ancho, alto: p.hoja.alto } } : {};
 const TIPOS_DE_SALA = {
   'mapa-en-blanco': {
     nombre: 'Mapa en blanco', grupo: 'Nuevo', lienzo: true,
@@ -1083,7 +1087,7 @@ function agregarSubtitulos(bandas) {
 // lo que guarda el editor para ese tipo: { bandas, mesas, bloquesFilas, bloqueadas,
 // distribucion, siguiente, siguienteBanda, siguienteBloque }. Sin plano, se usan las bandas del tipo y sus mesas (las
 // guardadas si es un mapa, las automaticas si es una plantilla).
-const CAMPOS_DE_NIVEL = ['distribucion', 'bandas', 'mesas', 'bloquesFilas', 'formas', 'butacasSueltas', 'escenario', 'lienzo', 'regionesLibres'];
+const CAMPOS_DE_NIVEL = ['distribucion', 'bandas', 'mesas', 'bloquesFilas', 'formas', 'butacasSueltas', 'escenario', 'lienzo', 'regionesLibres', 'hoja'];
 const copiarDatos = (dato) => JSON.parse(JSON.stringify(dato));
 const geometriaDeNivel = (plano) => copiarDatos(Object.fromEntries(CAMPOS_DE_NIVEL.filter((k) => plano[k] !== undefined).map((k) => [k, plano[k]])));
 const nivelesDe = (plano) => plano.niveles || [{ id: 'n1', nombre: 'Planta baja' }];
@@ -1178,7 +1182,7 @@ function generarPlano(tipo, plano = null) {
   const lista = [];
   let sala;
   for (const n of [...niveles.filter((n) => n.id !== activo), niveles.find((n) => n.id === activo)]) {
-    const local = n.id === activo ? dato : { ...dato, ...n.plano };
+    const local = n.id === activo ? dato : { ...dato, ...n.plano, hoja: n.plano?.hoja, lienzo: n.plano?.lienzo };
     nivelGenerado = n.id;
     sala = generarPlanoNivel(definicion, n.id === activo && !plano ? null : local);
     sala.nivel = n.id;
@@ -1198,7 +1202,7 @@ function generarPlano(tipo, plano = null) {
   butacas.length = 0; butacas.push(...lista);
   aplicarEstructuraFisica(dato);
   nivelGenerado = activo;
-  sala.datosNiveles = { niveles: copiarDatos(niveles), nivelEnEdicion: activo,
+  sala.datosNiveles = { ...datosHoja(dato), niveles: copiarDatos(niveles), nivelEnEdicion: activo,
     siguienteNivel: dato.siguienteNivel || 2, siguienteRegion: dato.siguienteRegion || 1,
     regionesLibres: copiarDatos(dato.regionesLibres || []) };
   sala.registroFisico = { ...(sala.registroFisico || {}), ...estructuraFisicaDe(dato) };
@@ -1235,9 +1239,13 @@ function generarPlanoNivel(tipo, plano = null) {
     if (banda.tipo === 'filas') agregarFilas(banda, columnasDeBanda(sala, banda), sala.ancho);
     if (banda.tipo === 'espacio' && banda.guias) agregarGuias(banda, sala.ancho);
   }
-  sala.lienzo = Boolean((plano && plano.lienzo) || definicion.lienzo);
+  sala.lienzo = Boolean((plano || definicion).lienzo);
+  // La distribucion sigue definiendo filas, pasillos y escenario automaticos.
+  sala.hoja = datosHoja(plano || definicion).hoja || { ancho: sala.ancho, alto: sala.alto };
+  if (sala.ancho > sala.hoja.ancho || sala.alto > sala.hoja.alto) {
+    sala.errorDeBandas ||= 'las bandas necesitan ' + sala.ancho + ' × ' + sala.alto + ' celdas. Amplía primero la hoja';
+  }
   agregarSubtitulos(sala.bandas);
-  const y = sala.alto;
 
   // El escenario: el del plano o el del mapa; si no dicen nada, la franja de la
   // banda «escenario» a todo el ancho de la sala. 'null' es que no hay escenario.
@@ -1318,7 +1326,7 @@ function generarPlanoNivel(tipo, plano = null) {
 
   // Filas de la rejilla donde puede haber piezas: toda la sala. El escenario
   // ocupa sus celdas, asi que nada se le pone encima.
-  sala.filas = { min: 0, max: y - 1 };
+  sala.filas = { min: 0, max: sala.hoja.alto - 1 };
   return sala;
 }
 
@@ -1395,6 +1403,8 @@ function ocuparPieza(ocupadas, pieza, nombre) {
   for (const r of rectangulosDePieza(pieza)) ocuparRectangulo(ocupadas, r, nombre);
 }
 
+const anchoUtil = sala => sala.hoja?.ancho ?? sala.ancho;
+
 // Devuelve null si la pieza (una configuracion con x, y) cabe, o el motivo por el
 // que no. Una mesa nunca queda partida por un pasillo; un bloque de filas si puede
 // ocupar columnas de pasillo: sus pasillos son el espacio que se deja entre bloques.
@@ -1402,7 +1412,7 @@ function motivoNoCabe(sala, ocupadas, pieza, ignorar = null) {
   if (pieza.geometria) {
     const propia = new Map();
     for (const r of rectangulosDePieza(pieza)) {
-      if (r.x < 1 - 1e-7 || r.x + r.ancho > sala.ancho + 1 + 1e-7 || r.y < sala.filas.min - 1e-7 || r.y + r.alto > sala.filas.max + 1 + 1e-7) return 'se sale de la sala';
+      if (r.x < 1 - 1e-7 || r.x + r.ancho > anchoUtil(sala) + 1 + 1e-7 || r.y < sala.filas.min - 1e-7 || r.y + r.alto > sala.filas.max + 1 + 1e-7) return 'se sale de la sala';
       if (choqueDeRectangulo(propia, r)) return 'sus butacas se solapan';
       const choque = choqueDeRectangulo(ocupadas, r, ignorar);
       if (choque) return 'choca con ' + choque;
@@ -1416,10 +1426,10 @@ function motivoNoCabe(sala, ocupadas, pieza, ignorar = null) {
   for (let dy = 0; dy < alto; dy++) {
     for (let dx = 0; dx < ancho; dx++) {
       const cx = pieza.x + dx, cy = pieza.y + dy;
-      if (cx < 1 || cx > sala.ancho || cy < sala.filas.min || cy > sala.filas.max) {
+      if (cx < 1 || cx > anchoUtil(sala) || cy < sala.filas.min || cy > sala.filas.max) {
         return 'se sale de la sala';
       }
-      if (respetaPasillos && !sala.columnas.includes(cx)) return 'cae sobre un pasillo';
+      if (respetaPasillos && cx <= sala.ancho && !sala.columnas.includes(cx)) return 'cae sobre un pasillo';
       const quien = choqueDeRectangulo(ocupadas, { x: cx, y: cy, ancho: 1, alto: 1 }, ignorar);
       if (quien) return 'choca con ' + quien;
     }
@@ -1428,7 +1438,7 @@ function motivoNoCabe(sala, ocupadas, pieza, ignorar = null) {
 }
 
 const fueraDeSala = (sala, x, y) =>
-  x < 1 || x > sala.ancho || y < sala.filas.min || y > sala.filas.max;
+  x < 1 || x > anchoUtil(sala) || y < sala.filas.min || y > sala.filas.max;
 
 // Para el teclado: el primer sitio donde cabe avanzando en (dx, dy). Salta por
 // encima de pasillos y otras mesas, que con el raton se cruzan sin mas.
@@ -1453,7 +1463,7 @@ function colocarCerca(sala, ocupadas, mesa) {
   }
   const { ancho, alto } = huellaDe(mesa);
   const dentro = (v, min, max) => Math.min(Math.max(v, min), Math.max(min, max));
-  const metida = { ...mesa, x: dentro(mesa.x, 1, sala.ancho - ancho + 1),
+  const metida = { ...mesa, x: dentro(mesa.x, 1, anchoUtil(sala) - ancho + 1),
                    y: dentro(mesa.y, sala.filas.min, sala.filas.max - alto + 1) };
   if ((metida.x !== mesa.x || metida.y !== mesa.y) && !motivoNoCabe(sala, ocupadas, metida)) return metida;
   return { motivo: motivoNoCabe(sala, ocupadas, mesa) };
@@ -1520,7 +1530,7 @@ const alternarUnLado = (mesa) => anclarTablero(mesa, { ...mesa, unLado: !mesa.un
 // Primer sitio libre para una mesa nueva, recorriendo la sala por filas.
 function buscarSitioLibre(sala, ocupadas, config) {
   for (let y = sala.filas.min; y <= sala.filas.max; y++) {
-    for (let x = 1; x <= sala.ancho; x++) {
+    for (let x = 1; x <= anchoUtil(sala); x++) {
       if (!motivoNoCabe(sala, ocupadas, { ...config, x, y })) return { ...config, x, y };
     }
   }
@@ -1550,6 +1560,7 @@ function primeraPiezaQueNoCabe(sala) {
 const copiarPlano = (plano) => ({
   ...plano, ...estructuraFisicaDe(plano), bandas: copiarBandas(plano.bandas),
   ...(plano.niveles ? { niveles: copiarDatos(plano.niveles) } : {}),
+  ...datosHoja(plano),
   regionesLibres: copiarDatos(plano.regionesLibres || []),
   ...(plano.zonas ? { zonas: copiarZonas(plano.zonas) } : {}),
   ...(plano.zonasDeAsiento ? { zonasDeAsiento: { ...plano.zonasDeAsiento } } : {}),
@@ -1818,7 +1829,7 @@ function quitarEscenario(plano) {
 // cabe, si no de 8 o de 4 columnas. Usa las celdas de la sala generada desde 'plano'.
 function agregarEscenario(plano, sala) {
   const ocupadas = celdasOcupadas(null);
-  for (const ancho of [...new Set([sala.ancho, Math.min(8, sala.ancho), Math.min(4, sala.ancho)])]) {
+  for (const ancho of [...new Set([anchoUtil(sala), Math.min(8, anchoUtil(sala)), Math.min(4, anchoUtil(sala))])]) {
     const sitio = buscarSitioLibre(sala, ocupadas, { id: 'escenario', tipo: 'escenario', x: 0, y: 0, ancho, alto: 2 });
     if (sitio) {
       const nuevo = copiarPlano(plano);
@@ -1827,6 +1838,65 @@ function agregarEscenario(plano, sala) {
     }
   }
   return { motivo: 'no hay un hueco libre de 4 × 2 celdas para el escenario' };
+}
+
+// Un unico espacio sin guias ni zona es el fondo del lienzo en blanco.
+const espacioRecortable = plano => plano.lienzo && plano.bandas.length === 1 &&
+  plano.bandas[0].tipo === 'espacio' && !plano.bandas[0].guias && !plano.bandas[0].zona;
+
+function extremosRegion(r) {
+  const esquinas = [rotarPunto(r.ancho, 0, r.giro), rotarPunto(0, r.alto, r.giro), rotarPunto(r.ancho, r.alto, r.giro)];
+  const xs = [0, ...esquinas.map(p => p.x)], ys = [0, ...esquinas.map(p => p.y)];
+  return { x: r.x + Math.min(...xs), y: r.y + Math.min(...ys),
+    derecha: r.x + Math.max(...xs) - 1, abajo: r.y + Math.max(...ys) };
+}
+function regionFueraDeHoja(r, hoja) {
+  const e = extremosRegion(r);
+  return e.x < 1 - 1e-7 || e.y < -1e-7 || e.derecha > hoja.ancho + 1e-7 || e.abajo > hoja.alto + 1e-7;
+}
+
+// La esquina superior izquierda permanece fija. Medir la huella real incluye
+// las correcciones de las filas curvas y el giro de las regiones libres.
+function minimoHoja(plano, sala) {
+  let ancho = LADO_MINIMO_HOJA, alto = LADO_MINIMO_HOJA;
+  function incluir(derecha, abajo) {
+    ancho = Math.max(ancho, Math.ceil(derecha - 1e-7));
+    alto = Math.max(alto, Math.ceil(abajo - 1e-7));
+  }
+  if (!espacioRecortable(plano)) incluir(sala.ancho, sala.alto);
+  for (const pieza of piezasDe(plano)) {
+    const p = pieza === plano.escenario ? { ...pieza, tipo: 'escenario' } : pieza;
+    for (const r of rectangulosDePieza(p)) incluir(r.x + r.ancho - 1, r.y + r.alto);
+  }
+  for (const r of plano.regionesLibres || []) {
+    const e = extremosRegion(r);
+    incluir(e.derecha, e.abajo);
+  }
+  return { ancho, alto };
+}
+
+function motivoTamanoHoja(plano, minimo, ancho, alto) {
+  if (plano.revisionFisica?.estado === 'publicada') return 'crea un borrador para cambiar la hoja';
+  if (!ladoDeHojaValido(ancho) || !ladoDeHojaValido(alto)) {
+    return 'usa números enteros de ' + LADO_MINIMO_HOJA + ' a ' + LADO_MAXIMO_HOJA + ' por lado';
+  }
+  if (ancho < minimo.ancho || alto < minimo.alto) {
+    return 'el contenido necesita al menos ' + minimo.ancho + ' × ' + minimo.alto + ' celdas';
+  }
+  if (plano.regionesLibres?.some(r => regionFueraDeHoja(r, { ancho, alto }))) return 'hay una región fuera de la hoja';
+  return null;
+}
+
+function cambiarTamanoHoja(plano, sala, ancho, alto) {
+  const motivo = motivoTamanoHoja(plano, minimoHoja(plano, sala), ancho, alto);
+  if (motivo) return { motivo };
+  const nuevo = copiarPlano(plano);
+  nuevo.hoja = { ancho, alto };
+  if (espacioRecortable(plano)) {
+    if (ancho < sala.ancho) nuevo.distribucion = { bloques: [ancho], pasillos: [] };
+    if (alto < sala.alto) nuevo.bandas[0].alto = alto;
+  }
+  return nuevo;
 }
 
 // Cambia el ancho de un lienzo. Las piezas se quedan donde estan: solo cambia el

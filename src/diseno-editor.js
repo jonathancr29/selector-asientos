@@ -66,12 +66,81 @@ for (const c of document.querySelectorAll('[data-capa-diseno]')) {
 const nombresHerramienta = { mesas: 'Seleccionar', bloquear: 'Bloquear', zona: 'Pincel de zona',
   numeracion: 'Numerar', ajustar: 'Ajustar butaca', fisica: 'Estructura física' };
 
+// Proponer medidas no modifica la escena ni el historial. La confirmacion
+// vuelve a medir el nivel vigente, incluso si cambio con el formulario abierto.
+const formatoHoja = controlZona('formato-hoja');
+const anchoHoja = controlZona('ancho-hoja');
+const altoHoja = controlZona('alto-hoja');
+const botonMinimoHoja = controlZona('minimo-hoja');
+const botonAplicarHoja = controlZona('aplicar-hoja');
+let hojaDelFormulario = null;
+let minimoDelFormulario = null;
+for (const campo of [anchoHoja, altoHoja]) {
+  campo.min = LADO_MINIMO_HOJA;
+  campo.max = LADO_MAXIMO_HOJA;
+  campo.oninput = revisarHoja;
+}
+controlZona('limites-hoja').textContent = LADO_MINIMO_HOJA + ' a ' + LADO_MAXIMO_HOJA + ' celdas por lado';
+
+function mostrarTamanoHoja({ ancho, alto }) {
+  anchoHoja.value = ancho;
+  altoHoja.value = alto;
+  revisarHoja();
+}
+
+function revisarHoja() {
+  const ancho = anchoHoja.valueAsNumber, alto = altoHoja.valueAsNumber;
+  const clave = ancho + 'x' + alto;
+  formatoHoja.value = [...formatoHoja.options].some(o => o.value === clave) ? clave : '';
+  botonMinimoHoja.hidden = true;
+  if (ancho === salaActual.hoja.ancho && alto === salaActual.hoja.alto) {
+    controlZona('aviso-hoja').textContent = '';
+    botonAplicarHoja.disabled = true;
+    return;
+  }
+  const plano = planoEditable();
+  const minimo = minimoDelFormulario ??= minimoHoja(plano, salaActual);
+  const motivo = motivoTamanoHoja(plano, minimo, ancho, alto);
+  controlZona('aviso-hoja').textContent = motivo ? motivo[0].toUpperCase() + motivo.slice(1) + '.' : '';
+  botonAplicarHoja.disabled = Boolean(motivo);
+  if (motivo && !motivoTamanoHoja(plano, minimo, minimo.ancho, minimo.alto)) {
+    botonMinimoHoja.textContent = 'Usar mínimo de ' + minimo.ancho + ' × ' + minimo.alto;
+    botonMinimoHoja.hidden = false;
+  }
+}
+
+formatoHoja.onchange = () => {
+  if (!formatoHoja.value) { anchoHoja.focus(); anchoHoja.select(); return; }
+  const [ancho, alto] = formatoHoja.value.split('x').map(Number);
+  mostrarTamanoHoja({ ancho, alto });
+};
+botonMinimoHoja.onclick = () => {
+  mostrarTamanoHoja(minimoHoja(planoEditable(), salaActual));
+  botonAplicarHoja.focus();
+};
+controlZona('dimensiones-hoja').onsubmit = e => {
+  e.preventDefault();
+  if (!enDiseno()) return;
+  const ancho = anchoHoja.valueAsNumber, alto = altoHoja.valueAsNumber;
+  if (ancho === salaActual.hoja.ancho && alto === salaActual.hoja.alto) return;
+  const nuevo = cambiarTamanoHoja(planoEditable(), salaActual, ancho, alto);
+  if (nuevo.motivo) { minimoDelFormulario = null; revisarHoja(); return; }
+  planos[tipoActual] = nuevo;
+  regenerar('Hoja de ' + ancho + ' × ' + alto + ' celdas.', undefined, { movimiento: true });
+  calcularEncuadre();
+};
+
 function actualizarDiseno() {
   if (!construyendo()) {
     usandoLazo = false;
     cerrarMenuDiseno();
   }
   if (!enDiseno() || !salaActual) return;
+  if (hojaDelFormulario !== salaActual.hoja) {
+    hojaDelFormulario = salaActual.hoja;
+    minimoDelFormulario = null;
+    mostrarTamanoHoja(salaActual.hoja);
+  }
   if (sesionDiseno !== historiales[tipoActual] || pisoDiseno !== salaActual.nivel) {
     posicionesFijas.clear();
     portapiezas = null;
@@ -506,7 +575,7 @@ controlZona('form-filas').onsubmit = e => {
   const ocupadas = celdasOcupadas(null);
   let sitio;
   for (let y = salaActual.filas.min; !sitio && y + geo.alto <= salaActual.filas.max + 1.0000001; y++) {
-    for (let x = 1; x + geo.ancho <= salaActual.ancho + 1.0000001; x++) {
+    for (let x = 1; x + geo.ancho <= salaActual.hoja.ancho + 1.0000001; x++) {
       if (!geo.lugares.some(l => choqueDeRectangulo(ocupadas, { x: x + l.dx, y: y + l.dy, ancho: 1, alto: 1 }))) {
         sitio = { ...config, x, y };
         break;

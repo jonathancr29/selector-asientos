@@ -1218,7 +1218,7 @@ function dibujarArea(area, quitando = false, etiqueta = null) {
   if (!cuantas) return;
   // El conteo va debajo del rectangulo, y encima si el area llega al borde de la sala:
   // ahi abajo se saldria del plano.
-  const y = area.y2 + 1 >= salaActual.alto ? area.y1 * PASO - 2 : area.y1 * PASO + alto + 4;
+  const y = area.y2 + 1 >= salaActual.hoja.alto ? area.y1 * PASO - 2 : area.y1 * PASO + alto + 4;
   const rotulo = texto('', area.x1 * PASO + ancho / 2, y,
                        etiqueta || plural(cuantas, 'butaca', 'butacas'));
   rotulo.setAttribute('text-anchor', 'middle');

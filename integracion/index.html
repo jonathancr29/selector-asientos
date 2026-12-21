@@ -306,8 +306,8 @@
         <summary>Columnas<button type="button" class="icono info-grupo" id="info-columnas" aria-expanded="false" aria-controls="ayuda-de-columnas" aria-label="Qué son las columnas" data-tooltip="Información"><svg class="ico" aria-hidden="true" focusable="false"><use href="#i-info"></use></svg></button></summary>
         <div id="ayuda-de-columnas" hidden>
           <p class="pista" id="ayuda-lienzo" hidden>
-            Columnas del lienzo, de 1 a 60. No hay pasillos fijos: el pasillo es el hueco que dejas entre
-            piezas. El alto es la suma de las bandas: cambia el alto de cada espacio con − y +.
+            Las bandas admiten de 1 a 60 columnas sin pasillos fijos. Para dar más espacio a las piezas
+            sin cambiar las bandas, usa Hoja del plano en Diseño del recinto.
           </p>
           <p class="pista" id="ayuda-columnas">
             Cada número es un bloque de butacas; entre bloques va un pasillo. «4, 6, 4» con pasillos
@@ -317,10 +317,10 @@
         <!-- En un lienzo (mapa en blanco) no hay pasillos: solo el ancho. -->
           <div class="columnas-sala" id="columnas-lienzo" hidden>
             <div class="fila-campo">
-              <label for="ancho-lienzo">Ancho del lienzo</label>
+              <label for="ancho-lienzo">Ancho de bandas</label>
               <input type="text" id="ancho-lienzo" inputmode="numeric" autocomplete="off"
-                     placeholder="20" aria-describedby="ayuda-lienzo">
-              <button type="button" class="icono" id="aplicar-ancho-lienzo" aria-label="Aplicar el ancho del lienzo" data-tooltip="Aplicar"><svg class="ico" aria-hidden="true" focusable="false"><use href="#i-aplicar"></use></svg></button>
+                     placeholder="30" aria-describedby="ayuda-lienzo">
+              <button type="button" class="icono" id="aplicar-ancho-lienzo" aria-label="Aplicar el ancho de bandas" data-tooltip="Aplicar"><svg class="ico" aria-hidden="true" focusable="false"><use href="#i-aplicar"></use></svg></button>
             </div>
           </div>
           <div class="columnas-sala" id="columnas-plantilla">
@@ -693,6 +693,24 @@
       <div class="interfaz-zonas" id="resumen-diseno"></div>
       <details class="grupo" id="grupo-hoja" open>
         <summary>Hoja del plano <span id="tamano-hoja"></span></summary>
+        <form id="dimensiones-hoja" novalidate>
+          <select id="formato-hoja" aria-label="Tamaño de hoja">
+            <option value="20x15">Pequeño · 20 × 15</option>
+            <option value="30x20">Mediano · 30 × 20</option>
+            <option value="60x40">Grande · 60 × 40</option>
+            <option value="100x80">Extragrande · 100 × 80</option>
+            <option value="">Personalizado</option>
+          </select>
+          <div class="lados-hoja">
+            <label>Ancho<input id="ancho-hoja" type="number" inputmode="numeric" required aria-describedby="limites-hoja aviso-hoja"></label>
+            <span aria-hidden="true">×</span>
+            <label>Alto<input id="alto-hoja" type="number" inputmode="numeric" required aria-describedby="limites-hoja aviso-hoja"></label>
+          </div>
+          <span id="limites-hoja"></span>
+          <span id="aviso-hoja" role="status"></span>
+          <button type="button" id="minimo-hoja" hidden></button>
+          <button type="submit" id="aplicar-hoja">Aplicar tamaño</button>
+        </form>
         <div class="cuadricula-hoja" role="group" aria-label="Cuadrícula">
           <button type="button" data-cuadricula="puntos" aria-pressed="true">
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5h.1M12 5h.1M19 5h.1M5 12h.1M12 12h.1M19 12h.1M5 19h.1M12 19h.1M19 19h.1" stroke-width="3" stroke-linecap="round"/></svg>Puntos

@@ -1975,6 +1975,8 @@ test('interfaz: guardado, recarga, importacion, grupo, teclado y accesibilidad',
 
     const iniciarDiseno = async () => {
       await abrirEditor();
+      // En equipos con puntero grueso, 1280 px aun activa el editor compacto.
+      await protocolo.enviar('Emulation.setDeviceMetricsOverride', {width:1440,height:800,deviceScaleFactor:1,mobile:false});
       await protocolo.evaluar(`controlZona('modo-diseno').click(); redibujar('mapa-en-blanco');`);
     };
     const puntoDiseno = (x,y) => protocolo.evaluar(`(() => {
@@ -2005,7 +2007,7 @@ test('interfaz: guardado, recarga, importacion, grupo, teclado y accesibilidad',
       const cerca = (a,b) => Math.abs(a-b) < .01;
       return [papel.left > caja.left && papel.right < caja.right && papel.top > caja.top && papel.bottom < caja.bottom,
         cerca(papel.left, caja.left + (PASO-vista.x)*escala) && cerca(papel.top, caja.top-vista.y*escala),
-        cerca(papel.width,salaActual.ancho*PASO*escala) && cerca(papel.height,salaActual.alto*PASO*escala),
+        cerca(papel.width,salaActual.hoja.ancho*PASO*escala) && cerca(papel.height,salaActual.hoja.alto*PASO*escala),
         cerca(papel.x,borde.x) && cerca(papel.y,borde.y) && cerca(papel.width,borde.width) && cerca(papel.height,borde.height),
         cerca(vista.w/vista.h,caja.width/caja.height), getComputedStyle(hojaEditor).pointerEvents === 'none'];
     })()`);
@@ -2015,15 +2017,15 @@ test('interfaz: guardado, recarga, importacion, grupo, teclado y accesibilidad',
       assert.deepEqual(await protocolo.evaluar(`[controlZona('tamano-hoja').textContent, controlZona('cota-ancho').textContent,
         controlZona('cota-alto').textContent, getComputedStyle(controlZona('panel-nivel')).backgroundImage,
         getComputedStyle(document.querySelector('.papel-hoja')).fill !== getComputedStyle(controlZona('panel-nivel')).backgroundColor]`),
-        ['20 × 10 celdas','20','10','none',true]);
-      for (const [x,y] of [[.5,1.5],[21.5,1.5],[1.5,-.5],[1.5,10.5]]) {
+        ['30 × 20 celdas','30','20','none',true]);
+      for (const [x,y] of [[.5,1.5],[31.5,1.5],[1.5,-.5],[1.5,20.5]]) {
         assert.equal((await arrastrarDesde('agregar-butaca',x,y))[0],true);
       }
       assert.equal(await protocolo.evaluar('butacas.length'),0);
-      for (const [x,y] of [[1,0],[20,0],[20,9],[1,9]]) {
+      for (const [x,y] of [[1,0],[30,0],[30,19],[1,19]]) {
         assert.equal((await arrastrarDesde('agregar-butaca',x+.5,y+.5))[0],false);
       }
-      assert.deepEqual(await protocolo.evaluar('butacas.map(b=>[b.x,b.y])'),[[1,0],[20,0],[20,9],[1,9]]);
+      assert.deepEqual(await protocolo.evaluar('butacas.map(b=>[b.x,b.y])'),[[1,0],[30,0],[30,19],[1,19]]);
       await protocolo.evaluar("controlZona('vista-editor').click()");
       assert.equal(await protocolo.evaluar('getComputedStyle(hojaEditor).display'),'none');
     });
@@ -2034,15 +2036,69 @@ test('interfaz: guardado, recarga, importacion, grupo, teclado y accesibilidad',
         controlZona('tamano-hoja').textContent, butacas.length]`);
       await arrastrarDesde('agregar-butaca',20.5,9.5);
       await protocolo.evaluar("controlZona('ancho-lienzo').value='12'; controlZona('aplicar-ancho-lienzo').click()");
-      assert.deepEqual(await tamano(),[20,10,'20 × 10 celdas',1]);
+      assert.deepEqual(await tamano(),[30,20,'30 × 20 celdas',1]);
       await protocolo.evaluar(`controlZona('ancho-lienzo').value='40'; controlZona('aplicar-ancho-lienzo').click();
         controlZona('agregar-espacio').click()`);
-      assert.deepEqual(await tamano(),[40,14,'40 × 14 celdas',1]);
+      assert.deepEqual(await tamano(),[40,24,'40 × 24 celdas',1]);
       assert.deepEqual(await hojaEncuadrada(),Array(6).fill(true));
       await protocolo.evaluar("controlZona('deshacer').click(); controlZona('deshacer').click()");
-      assert.deepEqual(await tamano(),[20,10,'20 × 10 celdas',1]);
+      assert.deepEqual(await tamano(),[30,20,'30 × 20 celdas',1]);
       await protocolo.evaluar("controlZona('rehacer').click()");
-      assert.deepEqual(await tamano(),[40,10,'40 × 10 celdas',1]);
+      assert.deepEqual(await tamano(),[40,20,'40 × 20 celdas',1]);
+      assert.deepEqual(await hojaEncuadrada(),Array(6).fill(true));
+    });
+
+    const medidasHoja = () => protocolo.evaluar(`[salaActual.hoja.ancho,salaActual.hoja.alto,
+      anchoHoja.valueAsNumber,altoHoja.valueAsNumber,butacasVisibles().map(b=>[b.id,b.x,b.y])]`);
+    const proponerHoja = (ancho,alto) => protocolo.evaluar(`anchoHoja.value=${ancho}; altoHoja.value=${alto};
+      altoHoja.dispatchEvent(new Event('input')); [botonAplicarHoja.disabled,controlZona('aviso-hoja').textContent]`);
+
+    await t.test('hoja: formatos, medidas personalizadas, minimo seguro y un paso por cambio', async () => {
+      await iniciarDiseno();
+      assert.equal(await protocolo.evaluar('formatoHoja.value'),'30x20');
+      for (const [w,h] of [[4,5],[5,301],[5.1,5]]) {
+        assert.equal((await proponerHoja(w,h))[0],true);
+        await protocolo.evaluar("controlZona('dimensiones-hoja').requestSubmit()");
+        assert.deepEqual((await medidasHoja()).slice(0,2),[30,20]);
+      }
+      await protocolo.evaluar("formatoHoja.value='60x40';formatoHoja.dispatchEvent(new Event('change'))");
+      assert.deepEqual(await medidasHoja(),[30,20,60,40,[]]);
+      await protocolo.evaluar('botonAplicarHoja.click()');
+      assert.deepEqual(await medidasHoja(),[60,40,60,40,[]]);
+      assert.deepEqual(await hojaEncuadrada(),Array(6).fill(true));
+      assert.equal((await arrastrarDesde('agregar-butaca',54.5,35.5))[0],false);
+      const lugares = (await medidasHoja())[4];
+      assert.deepEqual(lugares.map(b=>b.slice(1)),[[54,35]]);
+      assert.match((await proponerHoja(53,35))[1],/54 × 36/);
+      assert.equal(await protocolo.evaluar('botonMinimoHoja.hidden'),false);
+      await protocolo.evaluar("controlZona('dimensiones-hoja').requestSubmit(); botonMinimoHoja.click()");
+      assert.deepEqual(await medidasHoja(),[60,40,54,36,lugares]);
+      await protocolo.evaluar('botonAplicarHoja.click()');
+      assert.deepEqual(await medidasHoja(),[54,36,54,36,lugares]);
+      assert.deepEqual(await hojaEncuadrada(),Array(6).fill(true));
+      await protocolo.evaluar("controlZona('deshacer').click()");
+      assert.deepEqual(await medidasHoja(),[60,40,60,40,lugares]);
+      await protocolo.evaluar("controlZona('rehacer').click()");
+      assert.deepEqual(await medidasHoja(),[54,36,54,36,lugares]);
+    });
+
+    await t.test('hoja: dos niveles guardados desde el segundo conservan medidas y lugares al recargar', async () => {
+      await iniciarDiseno();
+      await proponerHoja(5,5);
+      await protocolo.evaluar('botonAplicarHoja.click()');
+      assert.deepEqual(await medidasHoja(),[5,5,5,5,[]]);
+      await arrastrarDesde('agregar-butaca',5.5,4.5);
+      const primero = await medidasHoja();
+      assert.equal(primero[4].length,1);
+      await protocolo.evaluar("controlZona('nombre-nivel').value='Palcos'; controlZona('agregar-nivel').click()");
+      await proponerHoja(77,42);
+      await protocolo.evaluar("botonAplicarHoja.click(); controlZona('nombre-mapa').value='Hojas distintas'; controlZona('guardar-mapa').click()");
+      assert.equal(await protocolo.evaluar('historiales[tipoActual].tieneCambios()'),false);
+      await abrirEditor();
+      await protocolo.evaluar("controlZona('modo-diseno').click(); redibujar('mapa:Hojas distintas')");
+      assert.deepEqual(await medidasHoja(),primero);
+      await protocolo.evaluar("controlZona('pestana-n2').click()");
+      assert.deepEqual(await medidasHoja(),[77,42,77,42,[]]);
       assert.deepEqual(await hojaEncuadrada(),Array(6).fill(true));
     });
 
@@ -2119,7 +2175,7 @@ test('interfaz: guardado, recarga, importacion, grupo, teclado y accesibilidad',
       const mesa = () => protocolo.evaluar('[mesas[0].x,mesas[0].y,mesas[0].giro,mesas[0].largo,mesas[0].cabeceras]');
       assert.deepEqual(await mesa(),[4,3,90,3,false]);
       await protocolo.evaluar(`
-        controlZona('pieza-x').value = 20; controlZona('posicion-diseno').requestSubmit();
+        controlZona('pieza-x').value = 30; controlZona('posicion-diseno').requestSubmit();
         controlZona('fijar-diseno').click();
         capaPiezas.querySelector('.pieza').focus();
       `);
@@ -2267,9 +2323,12 @@ test('interfaz: guardado, recarga, importacion, grupo, teclado y accesibilidad',
       await protocolo.evaluar("controlZona('grupo-hoja').scrollIntoView({block:'center'})");
       await tocar('[data-cuadricula=lineas]');
       assert.equal(await protocolo.evaluar('hojaEditor.dataset.cuadriculaActiva'),'lineas');
+      await proponerHoja(33,24);
+      await tocar('#aplicar-hoja');
+      assert.deepEqual(await medidasHoja(),[33,24,33,24,[]]);
       await protocolo.tecla('Escape','Escape',27);
       assert.deepEqual(await hojaEncuadrada(), Array(6).fill(true));
-      assert.equal(await protocolo.evaluar("controlZona('tamano-hoja').textContent"),'20 × 10 celdas');
+      assert.equal(await protocolo.evaluar("controlZona('tamano-hoja').textContent"),'33 × 24 celdas');
       await emularPantalla(1280,800,false);
     });
 
@@ -2305,7 +2364,7 @@ test('interfaz: guardado, recarga, importacion, grupo, teclado y accesibilidad',
       assert.equal(await protocolo.evaluar('panelTactil.panel.id'),'lateral-configuracion');
       await tocar('#lateral-configuracion .cabecera-panel button');
       assert.deepEqual(await cabe(),[true,true,true,true,true]);
-      await emularPantalla(1280,800,false);
+      await emularPantalla(1440,800,false);
       assert.deepEqual(await protocolo.evaluar('[barraTactil.offsetHeight,controlZona("catalogo-editor").offsetWidth>0,controlZona("inspector-editor").offsetWidth>0, lugaresEditor.size]'),[0,true,true,36]);
     });
 

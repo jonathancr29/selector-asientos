@@ -469,7 +469,7 @@ function sitioParaCopia(sala, ocupadas, pieza) {
   if (cabe(pieza.x, pieza.y + alto)) return { ...pieza, y: pieza.y + alto };
   let mejor = null;
   for (let y = sala.filas.min; y <= sala.filas.max; y++) {
-    for (let x = 1; x <= sala.ancho; x++) {
+    for (let x = 1; x <= anchoUtil(sala); x++) {
       const d = Math.abs(x - pieza.x) + Math.abs(y - pieza.y);
       if ((!mejor || d < mejor.d) && cabe(x, y)) mejor = { x, y, d };
     }
