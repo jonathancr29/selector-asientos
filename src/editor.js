@@ -189,6 +189,7 @@ function actualizarControles() {
     nombre.placeholder = varias ? 'El nombre es de cada pieza' : 'Ej.: Lateral izquierdo';
   }
   actualizarDiseno();
+  actualizarBarraTactil();
 }
 
 // Atenua la mesa original (tablero, rotulo y lugares) mientras se arrastra.
@@ -257,6 +258,7 @@ function terminarArrastreMesa(confirmar) {
   sombra.classList.add('oculta');
   svg.classList.remove('moviendo-mesa');
   levantar(null, false);
+  if (!confirmar && a.seleccionPrevia) marcarActivas(a.seleccionPrevia);
   // Un clic seco (sin arrastrar) en una pieza del grupo deja seleccionada solo esa: es
   // la forma de salir de la selección múltiple sin tener que ir al fondo.
   if (confirmar && !a.destino && a.grupo.length > 1) {
@@ -335,6 +337,7 @@ function restaurarEdicion(accion) {
   const historial = historiales[tipoActual];
   const estado = historial && historial[accion]();
   if (!estado) return;
+  cancelarPunteros();
   reiniciarLugares();
   if (estado.plano === null) delete planos[tipoActual];
   else planos[tipoActual] = conciliarIdentidadAlRestaurar(actual, JSON.parse(estado.plano));
@@ -611,6 +614,7 @@ const columnaYFila = (sitio) => 'columna ' + sitio.x + ', fila ' + sitio.y;
 // Lleva a la vista la pieza recien agregada. Va despues de regenerar, que es cuando la
 // pieza existe con su huella calculada.
 function mostrarPiezaNueva(id) {
+  cerrarPanelTactil();
   const p = piezaPorId(id);
   if (p) asegurarVisible({ x: p.x, y: p.y, w: p.geo.ancho, h: p.geo.alto });
 }
@@ -932,7 +936,7 @@ function cambiarModo(nuevo) {
     anunciar('Esta revisión está publicada. Crea una nueva revisión en borrador para editar.'); return;
   }
   if (nuevo === modo) return;
-  if (arrastreMesa) terminarArrastreMesa(false);
+  reiniciarGestos();
   limpiarArea();
   modo = nuevo;
   const editando = modo === 'editor';
@@ -962,7 +966,7 @@ function cambiarModo(nuevo) {
   dibujarTodo();
   actualizarControles();
   anunciar(editando
-    ? 'Selecciona una pieza o arrástrala desde la biblioteca.'
+    ? editorCompacto() ? 'Toca Piezas para agregar. Usa dos dedos para mover y acercar.' : 'Selecciona una pieza o arrástrala desde la biblioteca.'
     : 'Previsualización: el plano como lo verá quien compra.');
   // La pista y los laterales cambian el hueco del plano: se vuelve a ajustar.
   reencuadrar();
@@ -976,7 +980,7 @@ function actualizarAccesoButacas() {
 }
 
 function cambiarHerramienta(nueva) {
-  if (arrastreMesa) terminarArrastreMesa(false);
+  reiniciarGestos();
   limpiarArea();
   if (herramienta === 'seleccion') reiniciarLugares();
   herramienta = nueva;
@@ -1002,7 +1006,7 @@ function cambiarHerramienta(nueva) {
   bandaActiva = null;
   dibujarTodo();
   actualizarControles();
-  anunciar(herramienta === 'seleccion' ? ayudaSeleccionLugares : bloqueando
+  anunciar(herramienta === 'seleccion' ? ayudaSeleccionLugares() : bloqueando
     ? 'Bloquear butacas: haz clic en una butaca para bloquearla o desbloquearla.'
     : pintando
     ? 'Asignar zona: elige la zona y haz clic en las butacas. Las marcadas con la palomita ya son de esa zona.'
@@ -1027,8 +1031,13 @@ function alternarBloqueo(elemento) {
 
 document.getElementById('herramienta-bloquear').addEventListener('click', () =>
   cambiarHerramienta(herramienta === 'bloquear' ? 'mesas' : 'bloquear'));
-document.getElementById('herramienta-zona').addEventListener('click', () =>
-  cambiarHerramienta(herramienta === 'zona' ? 'mesas' : 'zona'));
+document.getElementById('herramienta-zona').addEventListener('click', () => {
+  cambiarHerramienta(herramienta === 'zona' ? 'mesas' : 'zona');
+  if (editorCompacto() && herramienta === 'zona') {
+    abrirPanelTactil(botonHerramientas);
+    controlZona('zona-pincel').focus();
+  }
+});
 
 // Las opciones del pincel: todas las zonas fisicas de la sala. Conserva la
 // elegida si sigue existiendo; si no, General o la primera.
@@ -1334,7 +1343,7 @@ function cambiarNivelVista(id) {
   vistasDeNiveles[clave] = { ...vista };
   const nuevo = cambiarNivelPlano(plano, id);
   if (nuevo.motivo) { anunciar(nuevo.motivo); return; }
-  if (arrastreMesa) terminarArrastreMesa(false);
+  reiniciarGestos();
   limpiarArea(); marcarActivas([]); bandaActiva = null;
   reiniciarLugares();
   seleccionFisica.clear();
@@ -1502,6 +1511,8 @@ function elegirLugarAjuste(elemento) {
   document.getElementById('id-lugar-ajuste').value = b.id;
   actualizarControlesGeometria();
   for (const k of ['dx','dy','giro']) document.getElementById('ajuste-' + k).value = ajuste[k];
+  abrirPanelTactil(botonPropiedades);
+  controlZona('grupo-geometria').open = true;
   document.getElementById('ajuste-dx').focus(); anunciar('Ajuste relativo de ' + etiquetaDe(b));
 }
 document.getElementById('formulario-ajuste').addEventListener('submit', (e) => {
@@ -1552,6 +1563,7 @@ document.getElementById('herramienta-numeracion').addEventListener('click', () =
 function elegirEtiquetaOficial(elemento) {
   const b = porNodo(elemento);
   if (!b) return;
+  abrirPanelTactil(botonPropiedades);
   controlZona('grupo-numeracion').open = true;
   document.getElementById('id-lugar-oficial').value = b.id;
   document.getElementById('fila-oficial').value = b.grupo?.tipo === 'palco' ? b.grupo.nombre : b.grupo ? b.numeroMesa : b.fila;

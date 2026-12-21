@@ -96,11 +96,11 @@ function cambiarCapaEditor(capa) {
   actualizarVistaEditor();
   if (distinta && revisionEditor) {
     controlZona('catalogo-editor').parentElement.scrollTop = 0;
-    if (matchMedia('(max-width: 900px)').matches) controlZona('revision-editor').scrollIntoView({ block: 'start' });
+    abrirPanelTactil(botonHerramientas);
   }
   if (distinta) reencuadrar(true);
   dibujarButacas();
-  if (distinta) anunciar(revisionEditor?.lotes.length ? 'Elige un aviso para revisar los lugares afectados.' : ayudaSeleccionLugares);
+  if (distinta) anunciar(revisionEditor?.lotes.length ? 'Elige un aviso para revisar los lugares afectados.' : ayudaSeleccionLugares());
 }
 
 for (const boton of controlZona('capas-editor').children) {
@@ -181,7 +181,10 @@ function realzarLugares(encuadrar) {
   const seleccion = dibujarRealceEditor();
   if (encuadrar) encuadrarLugares(seleccion);
 }
-controlZona('enfocar-lugares').onclick = () => realzarLugares(true);
+controlZona('enfocar-lugares').onclick = () => {
+  realzarLugares(true);
+  cerrarPanelTactil();
+};
 
 // ---- Revision de todos los pisos. La clave permite reencontrar el lote tras cambiar nivel.
 function lotesVisibles() {
@@ -277,7 +280,7 @@ function revisarLote(lote) {
   selector.replaceChildren();
   if (etiqueta) for (const id of actual.ids) selector.append(new Option(id + ' · ' + etiquetaDe(porId.get(id)), id));
   realzarLugares(true);
-  if (matchMedia('(max-width: 900px)').matches) controlZona('capas-editor').scrollIntoView({ block: 'start' });
+  cerrarPanelTactil();
   anunciar('Revisando ' + plural(actual.ids.size, 'lugar', 'lugares') + '. ' + ayuda);
 }
 
@@ -286,16 +289,21 @@ controlZona('siguiente-revision').onclick = () => {
   if (lotes.length) revisarLote(lotes[(lotes.indexOf(loteActivo) + 1) % lotes.length]);
 };
 controlZona('unificar-revision').onclick = () => {
+  abrirPanelTactil(botonPropiedades);
   const destinos = controlZona('zonas-destino');
   (destinos.querySelector(':checked') || destinos.querySelector('input')).focus();
   anunciar('Elige una zona para todo el grupo y pulsa Asignar zona.');
 };
-controlZona('boleto-revision').onclick = () => controlZona('tipos-boleto').querySelector(':checked').focus();
+controlZona('boleto-revision').onclick = () => {
+  abrirPanelTactil(botonPropiedades);
+  controlZona('tipos-boleto').querySelector(':checked').focus();
+};
 controlZona('numerar-revision').onclick = () => {
   const id = controlZona('id-revision').value;
   if (!loteActivo?.ids.has(id)) return;
   const oficial = planoEditable().modoNumeracion === 'oficial';
   abrirSeccionEditor(oficial ? 'numeracion' : 'mesas');
+  abrirPanelTactil(botonPropiedades);
   controlZona('modo-numeracion').closest('details').open = true;
   encuadrarLugares([porId.get(id)]);
   if (oficial) elegirEtiquetaOficial(porId.get(id).nodo);

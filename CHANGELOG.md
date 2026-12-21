@@ -4,9 +4,21 @@ Cambios notables del proyecto, del más reciente al más antiguo. El formato sig
 [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/). El proyecto aún no usa números de
 versión: cada entrada se identifica por fecha y pull request.
 
-## Sin publicar — Diseño del recinto
+## Sin publicar — Editor táctil en móvil y tablet
 
-Rama `claude/diseno-recinto`.
+Rama `claude/editor-tactil`.
+
+- El plano aprovecha la pantalla en vertical y horizontal. Los paneles de herramientas
+  y propiedades se abren desde la barra inferior y comparten los controles del escritorio.
+- Selección por toque y arrastre, suma de piezas o lugares, resta de lugares y desplazamiento
+  con un dedo. Un segundo dedo cancela el gesto de edición antes de mover o ampliar el plano.
+- Los accesos a la revisión, la numeración y los ajustes abren el panel del campo de destino.
+  La simulación mantiene su propia cesta.
+
+## 2026-12-20 — PR #77: Diseño del recinto
+
+[PR #77](https://github.com/jonathancr29/selector-asientos/pull/77), fusionado en `main` con el
+commit `aabab4d`.
 
 - Biblioteca de piezas con clic y arrastre, paneles Plano y Archivo, inspector de
   propiedades, capas, guías, ajuste magnético y desplazamiento al borde con zoom.

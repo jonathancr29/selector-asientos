@@ -495,8 +495,7 @@ quita (el escenario nunca). Como siempre, si algo deja de caber, el cambio no se
 La cabecera del editor reúne **Diseño del recinto**, **Zonas y lugares**, el historial,
 **Vista previa** y **Guardar**. El editor sigue el tema claro u oscuro del dispositivo.
 En **Zonas y lugares** los laterales muestran el catálogo y el inspector de selección.
-En pantallas estrechas las zonas y filas se desplazan horizontalmente sobre el plano,
-y las opciones de destino aparecen debajo.
+En móvil y tablet los dos paneles se abren desde la barra inferior.
 
 En **Diseño del recinto** el plano queda entre las herramientas y las propiedades.
 
@@ -510,7 +509,7 @@ En **Diseño del recinto** el plano queda entre las herramientas y las propiedad
   puedes abrir sus controles en *Plano*. **Capas y ajuste** permite ocultar límites, rótulos,
   tiradores o guías y activar el ajuste magnético a bordes cercanos. Estas opciones son
   temporales y no se exportan.
-- **En escritorio (más de 900 px de ancho y 600 px de alto), una sola pantalla:** la página no se
+- **En escritorio con los dos laterales visibles**, la página no se
   desplaza. Los laterales, el encabezado y el pie quedan fijos, y el plano llena el hueco que queda,
   así que la sala se ve completa. Lo único que se desplaza es el interior de un lateral cuando su
   contenido no cabe. Cada grupo se pliega haciendo clic en su título.
@@ -529,16 +528,35 @@ En **Diseño del recinto** el plano queda entre las herramientas y las propiedad
 - Los paneles de información y de detalle no mueven ni cambian el tamaño del plano.
 - **Previsualizar ajustado a la pantalla:** el plano ocupa el alto que queda bajo el encabezado, con la
   línea de estado a la vista, así que cualquier sala se ve completa sin scroll. Al cambiar el tamaño
-  de la ventana se reajusta y conserva el zoom. En el editor el alto sale del ancho, como antes.
-- **Pantallas de menos de 900 px de ancho o 600 px de alto:** vuelve el diseño con scroll de página.
-  Por debajo de 900 px, además, los laterales dejan de ser laterales: las herramientas pasan arriba
-  del plano y la configuración, debajo. El plano toma su alto del ancho y los paneles de información
-  y de detalle empujan el contenido, en lugar de flotar.
+  de la ventana se reajusta y conserva el zoom. En la vista previa de hasta 900 px de ancho
+  o 600 px de alto se permite desplazar la página.
 
 ## Modo editor
 
 En **Previsualizar** se eligen butacas como en una compra. En **Editar plano** puedes
 construir el recinto o trabajar con zonas, lugares y boletos.
+
+### Editar en móvil y tablet
+
+El editor compacto se activa con un ancho de hasta 1050 px, una altura de hasta 600 px
+o un puntero principal de baja precisión (como una pantalla táctil) y hasta 1366 px de
+ancho. Al girar el dispositivo se ajusta el plano al espacio disponible. La barra inferior
+permanece a mano en las dos orientaciones.
+
+- **Diseño del recinto.** Abre **Piezas** y toca una para colocarla en un espacio libre.
+  Después puedes arrastrarla en el plano o introducir sus coordenadas en **Editar**.
+  **Sumar** permite tocar varias piezas o añadir un rectángulo a la selección.
+  Vuelve a **Elegir** para mover el grupo.
+- **Zonas y lugares.** Abre **Zonas** para elegir una zona o una fila. También puedes
+  tocar butacas o arrastrar sobre ellas. **Sumar** añade a la selección y **Restar** quita
+  lugares. El contador de **Asignar** muestra cuántos has elegido. Abre ese panel para
+  aplicar una zona física o un tipo de boleto. En la simulación puedes consultar la **Cesta**.
+- **Mover** desplaza el plano ampliado con un dedo. Con dos dedos puedes desplazar y
+  hacer zoom desde cualquier herramienta. Apoyar el segundo dedo cancela el área, el
+  movimiento de una pieza o el cambio de tamaño que estuvieras preparando.
+  Los botones de zoom y encuadre también funcionan con un toque.
+- Cierra el panel con la **×**, tocando el fondo o con **Esc**. Al cerrarlo con Esc el
+  foco vuelve al botón que lo abrió. Las herramientas táctiles son temporales.
 
 ### Construir el recinto
 

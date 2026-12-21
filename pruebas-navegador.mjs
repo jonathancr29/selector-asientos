@@ -2055,6 +2055,191 @@ test('interfaz: guardado, recarga, importacion, grupo, teclado y accesibilidad',
       assert.equal(await protocolo.evaluar('document.documentElement.scrollWidth <= innerWidth && controlZona("asistente-diseno").scrollWidth <= controlZona("asistente-diseno").clientWidth'),true);
     });
 
+    // Punteros del navegador, incluida la captura real al salir del elemento inicial.
+    const emularPantalla = async (width, height, tactil = true) => {
+      await protocolo.enviar('Emulation.setTouchEmulationEnabled', {enabled:tactil, maxTouchPoints:5});
+      await protocolo.enviar('Emulation.setDeviceMetricsOverride', {width, height, deviceScaleFactor:1, mobile:tactil});
+      await protocolo.evaluar('new Promise(r => requestAnimationFrame(() => requestAnimationFrame(() => r(true))))');
+    };
+    const centroTactil = selector => protocolo.evaluar(`(() => {
+      const el = document.querySelector(${JSON.stringify(selector)});
+      const r = el.getBoundingClientRect();
+      const x = r.left + r.width / 2, y = r.top + r.height / 2;
+      const objetivo = el.closest('.butaca') || el;
+      if (!r.width || !objetivo.contains(document.elementFromPoint(x,y))) throw Error('Control oculto ' + el.outerHTML.slice(0,100));
+      return {x,y};
+    })()`);
+    // Separar los gestos en el reloj de entrada de Chrome. Un arrastre instantaneo
+    // se interpreta como lanzamiento y el siguiente toque solo frena la inercia.
+    let instante = Date.now() / 1000 - 60;
+    const dedo = (type,...puntos) => {
+      instante += type === 'touchStart' ? .4 : .12;
+      return protocolo.enviar('Input.dispatchTouchEvent', {
+        type, timestamp:instante, touchPoints:puntos.map((p,i) => ({...p, id:i+1})),
+      });
+    };
+    const tocar = async selector => {
+      await dedo('touchStart', await centroTactil(selector));
+      await dedo('touchEnd');
+      await protocolo.evaluar('new Promise(r => requestAnimationFrame(() => r(true)))');
+    };
+    const deslizar = async (a,b,cancelar=false) => {
+      await dedo('touchStart',a);
+      await dedo('touchMove',b);
+      await dedo(cancelar ? 'touchCancel' : 'touchEnd');
+      await protocolo.evaluar('new Promise(r => requestAnimationFrame(() => requestAnimationFrame(() => r(true))))');
+    };
+    const lugarTactil = id => '.butaca[data-id="' + id + '"] .toque';
+    const iniciarTactil = async (ancho=390,alto=844) => {
+      await emularPantalla(1280,800,false);
+      await abrirEditor();
+      await emularPantalla(ancho,alto);
+    };
+    await t.test('tactil: paneles, foco, orientacion, controles y retorno al escritorio', async () => {
+      await iniciarTactil();
+      const cabe = () => protocolo.evaluar(`(() => {
+        const barra = barraTactil.getBoundingClientRect(), plano = svg.getBoundingClientRect();
+        return [document.documentElement.scrollWidth <= innerWidth, barra.bottom <= innerHeight + 1,
+          plano.height > 90, plano.bottom <= barra.top, [...barraTactil.querySelectorAll('button:not([hidden])')]
+            .every(b => b.offsetHeight >= 44 && b.offsetWidth >= 44)];
+      })()`);
+      for (const [w,h] of [[390,844],[320,568],[568,320],[844,390],[1024,768],[768,1024]]) {
+        await emularPantalla(w,h);
+        assert.deepEqual(await cabe(),[true,true,true,true,true], w + 'x' + h);
+      }
+      const nombres = async () => (await protocolo.enviar('Accessibility.getFullAXTree')).nodes
+        .filter(n => !n.ignored && n.role.value === 'button').map(n => n.name.value);
+      const barra = await nombres();
+      for (const nombre of ['Elegir','Sumar','Restar','Mover','Asignar']) assert.ok(barra.includes(nombre),nombre);
+      assert.equal(barra.includes('Cerrar herramientas'),false);
+      await tocar('#abrir-herramientas');
+      assert.ok((await nombres()).includes('Cerrar herramientas'));
+      assert.deepEqual(await protocolo.evaluar(`[botonHerramientas.ariaExpanded,document.activeElement.getAttribute('aria-label')]`),['true','Cerrar herramientas']);
+      await protocolo.tecla('Escape','Escape',27);
+      assert.equal(await protocolo.evaluar('document.activeElement.id'),'abrir-herramientas');
+      await tocar('#abrir-herramientas');
+      await tocar('#zonas-origen [data-zona=luneta]');
+      assert.deepEqual(await protocolo.evaluar('[panelTactil, lugaresEditor.size, controlZona("cuenta-tactil").textContent]'),[null,36,'36']);
+      await tocar('#abrir-propiedades');
+      assert.ok(await protocolo.evaluar('controlZona("limpiar-lugares").offsetHeight <= 48'));
+      await tocar('#editar-boletos');
+      await emularPantalla(844,390);
+      assert.equal(await protocolo.evaluar('panelTactil.panel.id'),'lateral-configuracion');
+      await tocar('#lateral-configuracion .cabecera-panel button');
+      assert.deepEqual(await cabe(),[true,true,true,true,true]);
+      await emularPantalla(1280,800,false);
+      assert.deepEqual(await protocolo.evaluar('[barraTactil.offsetHeight,controlZona("catalogo-editor").offsetWidth>0,controlZona("inspector-editor").offsetWidth>0, lugaresEditor.size]'),[0,true,true,36]);
+    });
+
+    await t.test('tactil: sumar y restar por toque y area, cancelar sin modificar compra ni plano', async () => {
+      await iniciarTactil();
+      const firma = await protocolo.evaluar('fotoDelPlano().firma');
+      const ids = () => protocolo.evaluar('[...lugaresEditor].sort()');
+      const centro = id => centroTactil(lugarTactil('luneta-' + id));
+      await tocar(lugarTactil('luneta-A1'));
+      await tocar('[data-gesto=sumar]');
+      await tocar(lugarTactil('luneta-A1'));
+      await deslizar(await centro('B1'),await centro('C2'));
+      assert.deepEqual(await ids(),['luneta-A1','luneta-B1','luneta-B2','luneta-C1','luneta-C2']);
+      await tocar('[data-gesto=restar]');
+      assert.equal(await protocolo.evaluar('gestoTactil'),'restar');
+      await tocar(lugarTactil('luneta-A2'));
+      await deslizar(await centro('B2'),await centro('C2'));
+      assert.deepEqual(await ids(),['luneta-A1','luneta-B1','luneta-C1']);
+      await deslizar(await centro('A1'),await centro('C2'),true);
+      await tocar('[data-gesto=mover]');
+      await tocar(lugarTactil('luneta-A1'));
+      assert.deepEqual(await ids(),['luneta-A1','luneta-B1','luneta-C1']);
+      assert.deepEqual(await protocolo.evaluar('[punteros.size,arrastre,[...elegidas],fotoDelPlano().firma]'),[0,null,['luneta-A1'],firma]);
+    });
+
+    await t.test('tactil: pellizco cancela el area, acerca y permite desplazar sin seleccionar', async () => {
+      await iniciarTactil();
+      const desde = await centroTactil(lugarTactil('luneta-A1'));
+      const a = await centroTactil(lugarTactil('luneta-C3'));
+      const b = await centroTactil(lugarTactil('luneta-C8'));
+      await dedo('touchStart',desde);
+      await dedo('touchMove',a);
+      assert.equal(await protocolo.evaluar('!!arrastre?.area?.hasta'),true);
+      await dedo('touchStart',a,b);
+      await dedo('touchMove',{x:a.x-35,y:a.y},{x:b.x+60,y:b.y});
+      await dedo('touchEnd');
+      assert.deepEqual(await protocolo.evaluar('[vista.w < vistaInicial.w, lugaresEditor.size, punteros.size]'),[true,0,0]);
+      await tocar('[data-gesto=mover]');
+      const x = await protocolo.evaluar('vista.x');
+      await deslizar({x:200,y:400},{x:130,y:400});
+      assert.ok(await protocolo.evaluar('vista.x') > x);
+      await emularPantalla(844,390);
+      assert.deepEqual(await protocolo.evaluar('[vista.w < vistaInicial.w, lugaresEditor.size, [...elegidas]]'),[true,0,['luneta-A1']]);
+    });
+
+    await t.test('tactil: seleccionar varias piezas, pellizcar sobre pieza o tirador y cancelar un arrastre', async () => {
+      await iniciarTactil();
+      await tocar('#modo-diseno');
+      const firma = await protocolo.evaluar('fotoDelPlano().firma');
+      const pieza = id => '.pieza[data-pieza=' + id + ']';
+      await tocar(pieza('M1'));
+      await tocar('[data-gesto=sumar]');
+      await tocar(pieza('M2'));
+      await tocar('[data-gesto=elegir]');
+      const estado = () => protocolo.evaluar('[[...piezasActivas],punteros.size,!!arrastreTirador,!!arrastreMesa, fotoDelPlano().firma]');
+      const original = [['M1','M2'],0,false,false,firma];
+      assert.deepEqual(await estado(),original);
+      for (const selector of [pieza('M3'),'[data-tirador]']) {
+        const a = await centroTactil(selector);
+        const b = {x:a.x-90, y:a.y};
+        await dedo('touchStart',a);
+        if (selector === '[data-tirador]') assert.equal(await protocolo.evaluar('!!arrastreTirador'),true);
+        await dedo('touchStart',a,b);
+        await dedo('touchMove',{x:a.x,y:a.y+30},{x:b.x-45,y:b.y});
+        await dedo('touchEnd');
+        assert.deepEqual(await estado(),original);
+        await tocar('#ajustar-editor');
+      }
+      const m = await centroTactil(pieza('M1'));
+      await deslizar(m,{x:m.x,y:m.y+40},true);
+      assert.deepEqual(await estado(),original);
+      const tercera = await centroTactil(pieza('M3'));
+      await deslizar(tercera,{x:tercera.x,y:tercera.y+40},true);
+      assert.deepEqual(await estado(),original);
+    });
+
+    await t.test('tactil: asignar un boleto, simular y volver sin perder la seleccion de trabajo', async () => {
+      await iniciarTactil();
+      const firma = await protocolo.evaluar('fotoDelPlano().firma');
+      await tocar(lugarTactil('luneta-A2'));
+      await tocar('#abrir-propiedades');
+      await tocar('#editar-boletos');
+      await protocolo.evaluar("controlZona('asignar-boleto').scrollIntoView({block:'center'})");
+      await tocar('#asignar-boleto');
+      assert.deepEqual(await protocolo.evaluar('[panelTactil, borradorBoletos.asignaciones.has("luneta-A2")]'),[null,true]);
+      await tocar('#vista-editor');
+      await tocar(lugarTactil('luneta-A2'));
+      assert.deepEqual(await protocolo.evaluar('[...cestaPrueba]'),['luneta-A2']);
+      await tocar('#abrir-propiedades');
+      assert.match(await protocolo.evaluar('controlZona("cuenta-prueba").textContent'),/VIP.*1 lugar/);
+      await tocar('#volver-boletos');
+      assert.deepEqual(await protocolo.evaluar('[probandoBoletos,panelTactil,[...lugaresEditor],[...elegidas],fotoDelPlano().firma]'),
+        [false,null,['luneta-A2'],['luneta-A1'],firma]);
+      await protocolo.evaluar('borradorBoletos.historial.marcarGuardado()');
+    });
+
+    await t.test('tactil: colocar una butaca, moverla y deshacer desde la cabecera', async () => {
+      await iniciarTactil();
+      await tocar('#modo-diseno');
+      await protocolo.evaluar("redibujar('mapa-en-blanco')");
+      await tocar('#abrir-herramientas');
+      await tocar('#agregar-butaca');
+      const posicion = () => protocolo.evaluar('[panelTactil===null,butacas.map(b=>[b.id,b.x,b.y])]');
+      assert.deepEqual(await posicion(),[true,[['B1',1,0]]]);
+      await deslizar(await centroTactil('.pieza[data-pieza=B1]'),await puntoDiseno(6.5,4.5));
+      assert.deepEqual(await posicion(),[true,[['B1',6,4]]]);
+      assert.equal(await protocolo.evaluar('controlZona("deshacer").disabled'),false);
+      await tocar('#deshacer');
+      assert.deepEqual(await posicion(),[true,[['B1',1,0]]]);
+      await emularPantalla(1280,800,false);
+    });
+
     assert.deepEqual(protocolo.excepciones, [], 'errores JavaScript en el navegador');
   } finally {
     protocolo?.socket.close();

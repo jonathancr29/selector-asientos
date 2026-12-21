@@ -20,6 +20,7 @@ for (const b of seccionesDiseno.children) b.onclick = () => abrirPanelDiseno(b.g
 abrirPanelDiseno('biblioteca-diseno');
 
 function mostrarBandaDiseno(enfocar) {
+  if (enfocar) abrirPanelTactil(botonHerramientas);
   abrirPanelDiseno('panel-bandas');
   controlZona('grupo-distribucion').open = true;
   const campo = listaBandas.querySelector('input[data-op="nombre"][data-banda="' + bandaActiva + '"]');
@@ -28,6 +29,7 @@ function mostrarBandaDiseno(enfocar) {
 controlZona('editar-banda').onclick = () => mostrarBandaDiseno(true);
 
 function abrirOpcionesDiseno(id, campo) {
+  abrirPanelTactil(botonPropiedades);
   const grupo = controlZona(id);
   grupo.open = true;
   controlZona(campo).focus();
@@ -41,13 +43,17 @@ controlZona('ver-escenario').onclick = () => {
 controlZona('limpiar-piezas').onclick = () => {
   marcarBandaActiva(null);
   marcarActivas([]);
-  controlZona('seleccionar-diseno').focus();
+  if (editorCompacto()) cerrarPanelTactil();
+  else controlZona('seleccionar-diseno').focus();
 };
 
 function elegirModoDiseno(lazo) {
   if (!construyendo()) abrirSeccionEditor('mesas');
+  gestoTactil = 'elegir';
+  cerrarPanelTactil();
   usandoLazo = lazo;
   actualizarDiseno();
+  actualizarBarraTactil();
   anunciar(lazo ? 'Dibuja un lazo alrededor del centro de las piezas. Ctrl suma a la selección.' : 'Toca una pieza o arrastra para seleccionar varias.');
 }
 controlZona('seleccionar-diseno').onclick = () => elegirModoDiseno(false);
@@ -84,7 +90,7 @@ function actualizarDiseno() {
   const banda = bandaActiva && bandaDe(salaActual, bandaActiva);
   const fijas = hayFijas();
   const copiables = grupo.length > 0 && !grupo.some(esEscenario);
-  controlZona('indicador-diseno').textContent = usandoLazo ? 'Lazo' : nombresHerramienta[herramienta];
+  actualizarIndicadorDiseno();
   controlZona('seleccionar-diseno').setAttribute('aria-pressed', String(construyendo() && !usandoLazo));
   controlZona('lazo-diseno').setAttribute('aria-pressed', String(usandoLazo));
   controlZona('alternar-escenario').querySelector('span').textContent = escenario.ausente ? 'Añadir escenario' : 'Quitar escenario';
@@ -311,6 +317,7 @@ function terminarInsercion(e) {
 }
 bibliotecaDiseno.addEventListener('pointerdown', e => {
   omitirClicDiseno = null;
+  if (editorCompacto() && e.pointerType === 'touch') return;
   const boton = e.target.closest('[data-crear]');
   if (!boton || e.button !== 0 || insercionDiseno || arrastreMesa) return;
   if (!construyendo()) elegirModoDiseno(false);
@@ -329,10 +336,6 @@ bibliotecaDiseno.addEventListener('click', e => {
 }, true);
 bibliotecaDiseno.addEventListener('pointermove', preverInsercion);
 for (const evento of ['pointerup', 'pointercancel', 'lostpointercapture']) bibliotecaDiseno.addEventListener(evento, terminarInsercion);
-window.addEventListener('blur', () => {
-  terminarInsercion();
-  if (arrastreMesa) terminarArrastreMesa(false);
-});
 document.addEventListener('keydown', e => {
   if (e.key === 'Escape' && insercionDiseno) {
     e.preventDefault();
@@ -398,6 +401,7 @@ function cerrarMenuDiseno() {
   destinoMenu = null;
 }
 svg.addEventListener('contextmenu', e => {
+  if (e.pointerType === 'touch' && enDiseno()) { e.preventDefault(); return; }
   if (!construyendo() || arrastreMesa || arrastreTirador) return;
   const id = e.target.closest('.pieza')?.dataset.pieza;
   if (!id && !portapiezas) return;

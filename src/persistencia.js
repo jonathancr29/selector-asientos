@@ -78,11 +78,11 @@ function actualizarAforo(sala) {
 
 function redibujar(tipo, boletos = null) {
   if (eventoConectado && tipo !== tipoActual) { anunciar('El evento conserva su recinto y revisión.'); return; }
+  reiniciarGestos();
   zonaExplorada = null;
   palcoExplorado = null;
   seleccionFisica.clear();
   reiniciarLugares();
-  if (arrastreMesa) terminarArrastreMesa(false);
   tipoActual = tipo;
   if (TIPOS_DE_SALA[tipo].revisionFisica?.estado === 'publicada' && modo === 'editor') cambiarModo('vista');
   marcarActivas([]);

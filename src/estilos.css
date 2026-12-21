@@ -473,7 +473,7 @@
 #historial-editor #rehacer::before { content: '↷'; }
 .interfaz-zonas .ico { width: 16px; height: 16px; fill: currentColor; }
 .app.en-zonas { grid-template-columns: clamp(212px, 20vw, 290px) minmax(0, 1fr) clamp(260px, 24vw, 344px); }
-.en-zonas .lateral-herramientas > :not(#catalogo-editor), .en-zonas #herramientas-editor,
+.en-zonas .lateral-herramientas > :not(#catalogo-editor,.cabecera-panel), .en-zonas #herramientas-editor,
 .en-zonas .encabezado > :not(#nivel-vista, #capas-editor, #leyenda-boletos, #leyenda-vista) { display: none; }
 .en-zonas .encabezado { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
 #capas-editor, #leyenda-boletos, #leyenda-vista { display: none; }
@@ -710,35 +710,110 @@ dialog.interfaz-zonas form > .campos-diseno { display: grid; grid-template-colum
   .app.en-zonas { grid-template-columns: 202px minmax(0, 1fr) 250px; }
   #borrador-editor { display: none; }
 }
-@media (max-width: 900px) {
-  .editando .cabecera-editor { flex-wrap: wrap; }
-  .editando:not(.en-zonas) .lateral { padding: 12px; margin: 0; }
-  .editando:not(.en-zonas) .lienzo #plano { height: 52dvh; }
-  .editando:not(.en-zonas) .barra-estado { position: static; }
-  #biblioteca-diseno .biblioteca, .accesos-diseno { display: flex; flex-wrap: nowrap; overflow-x: auto; }
-  #biblioteca-diseno .biblioteca button, .accesos-diseno button { flex: none; width: auto; min-width: 94px; }
-  #biblioteca-diseno .modos-diseno:first-of-type { grid-template-columns: repeat(4, minmax(0,1fr)); gap: 3px; }
-  #biblioteca-diseno .modos-diseno:first-of-type button { flex-direction: column; }
-  #biblioteca-diseno h2, #biblioteca-diseno .pista { display: none; }
-  .editando:not(.en-zonas) #secciones-diseno { margin: 6px 0; }
-  #biblioteca-diseno .biblioteca button { touch-action: pan-x; }
-  .cabecera-editor nav { order: 1; width: 100%; justify-content: center; }
-  #recinto-editor { display: none; }
-  #historial-editor { margin-left: auto; }
-  .en-zonas .lateral { margin: 0; }
-  .en-zonas .barra-estado { position: static; }
-  .en-zonas #zoom-editor { order: 0; }
-  .en-zonas .barra-estado .mensajes { flex-basis: 100%; }
-  .en-zonas #catalogo-editor { gap: 5px; }
-  .en-zonas .aforo-editor { display: none; }
-  #zonas-origen, #filas-editor { display: flex; overflow-x: auto; gap: 10px; }
-  #zonas-origen > div, #filas-editor > div { flex: none; }
-  #atajos-filas { padding-top: 6px; }
-  #filas-editor p { margin-top: 4px; }
-  .en-zonas .lienzo #plano { height: 52dvh; }
+/* En el editor compacto los paneles se superponen sin alterar el viewBox. */
+#barra-tactil, .cabecera-panel { display: none; }
+.app.editando.compacto {
+  display: grid; height: 100dvh; overflow: hidden; align-items: stretch;
+  grid-template: auto minmax(0, 1fr) auto / minmax(0, 1fr);
 }
-@media (max-width: 520px) {
-  .marca-editor { font-size: 0; gap: 0; }
-  .cabecera-editor button { padding: 5px 7px; }
-  .cabecera-editor #historial-editor button { padding: 2px 5px; }
+.compacto.editando .cabecera-editor { padding: 6px 10px; gap: 6px; padding-top: max(6px,env(safe-area-inset-top)); }
+.compacto.editando :is(#recinto-editor,#borrador-editor) { display: none; }
+.compacto.editando .marca-editor { font-size: 0; gap: 0; }
+.compacto.editando .cabecera-editor button { min-height: 44px; padding: 4px 8px; }
+.compacto.editando #historial-editor button { width: 44px; }
+.compacto.editando .centro {
+  grid-area: 2/1; display: grid; grid-template-rows: auto minmax(0, 1fr) auto;
+  min-height: 0; position: relative; padding: 0;
+}
+.compacto.editando .centro .encabezado { margin: 0; padding: 4px 8px; gap: 4px; min-width: 0; }
+.compacto.editando .centro .lienzo { min-height: 0; }
+.compacto.editando .centro .lienzo #plano { height: 100%; -webkit-touch-callout: none; }
+.compacto.editando .centro .panel { position: absolute; inset: 0 0 auto; z-index: 8; max-height: 100%; overflow: auto; }
+.compacto.editando .titulo { flex: none; }
+.compacto.editando #nivel-vista { min-width: 0; flex: 1 1 100px; padding: 0; }
+.compacto.editando :is(#nivel-vista,#capas-editor) button { flex: none; min-height: 44px; }
+.compacto.en-zonas .centro :is(#capas-editor,#leyenda-boletos,#leyenda-vista) {
+  flex-wrap: nowrap; overflow-x: auto; scrollbar-width: thin; max-width: 100%;
+}
+.compacto.en-zonas .centro :is(#leyenda-boletos,#leyenda-vista) { width: 100%; max-height: 44px; }
+.compacto.en-zonas .centro :is(#leyenda-boletos,#leyenda-vista) > * { flex: none; }
+.compacto.editando .centro .barra-estado { position: static; padding: 4px 8px; gap: 6px; margin: 0; flex-wrap: nowrap; }
+.compacto.editando .centro .mensajes { max-height: 48px; overflow-y: auto; flex: 1; overflow-wrap: anywhere; }
+.compacto.editando #zoom-editor { order: 1; }
+.compacto.editando #zoom-editor button { width: 44px; min-height: 44px; }
+.compacto.editando #barra-tactil {
+  display: flex; grid-area: 3/1; justify-content: center; padding: 5px 4px max(5px,env(safe-area-inset-bottom));
+  background: var(--fondo-panel); border-top: 1px solid var(--borde); box-shadow: 0 -4px 14px #18274709;
+}
+#barra-tactil button, .cabecera-panel button {
+  border: 0; background: transparent; color: var(--texto-tenue); border-radius: 9px; cursor: pointer;
+}
+#barra-tactil button:not([hidden]) {
+  position: relative; flex: 1; min-width: 0; max-width: 132px; min-height: 54px; padding: 4px 0;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px;
+  font: 600 12px/1.2 system-ui;
+}
+#barra-tactil svg { width: 22px; height: 22px; stroke: currentColor; stroke-width: 1.8; stroke-linejoin: round; stroke-linecap: round; fill: none; }
+#barra-tactil button:is([aria-expanded=true],[aria-pressed=true]) { color: var(--realce); background: var(--realce-velo); }
+#barra-tactil button[aria-pressed=true]::before {
+  content: ""; position: absolute; top: 0; width: 22px; height: 3px; border-radius: 2px; background: currentColor;
+}
+#cuenta-tactil:not(:empty) {
+  position: absolute; top: -3px; right: 4%; border-radius: 12px; background: var(--acento); color: #fff;
+  padding: 2px 5px; font-size: 11px; font-variant-numeric: tabular-nums;
+}
+.compacto.editando #fondo-tactil { grid-area: 2/1; background: #111c3640; z-index: 9; }
+.compacto.editando .lateral {
+  display: none; grid-area: 2/1; justify-self: start; align-self: stretch;
+  position: relative; inset: auto; z-index: 10; height: auto; max-height: none; margin: 0;
+  overflow: auto; overscroll-behavior: contain; width: min(368px,95vw); padding: 0 14px 20px;
+  box-shadow: 0 6px 24px #111c3626; scroll-padding-top: 55px;
+}
+.compacto.editando .lateral.lateral-configuracion { justify-self: end; }
+.compacto.editando .lateral.panel-abierto:not([hidden]) { display: block; }
+.compacto.editando .lateral .cabecera-panel {
+  display: flex; align-items: center; justify-content: space-between; background: var(--fondo-panel);
+  position: sticky; top: 0; z-index: 5; padding: 3px 0; border-bottom: 1px solid var(--borde); margin-bottom: 10px;
+}
+.cabecera-panel button { font-size: 24px; width: 44px; height: 44px; }
+.compacto.editando .lateral :is(button,summary,select,input:not([type=checkbox],[type=radio])),
+.compacto.editando dialog :is(input,button,select) { min-height: 44px; }
+.compacto.editando .lateral button.icono { min-width: 44px; }
+.compacto.editando .lateral .rejilla-iconos { grid-template-columns: repeat(auto-fill,minmax(44px,1fr)); }
+.compacto.editando :is(.lateral,dialog) :is(input,select) { font-size: 16px; }
+.compacto.editando #biblioteca-diseno .biblioteca button { touch-action: pan-y; }
+.compacto.editando :is(#catalogo-editor,#inspector-editor) { min-height: 0; gap: 10px; }
+.compacto.editando :is(#filas-editor,#zonas-origen) button { min-height: 44px; min-width: 44px; }
+.compacto.editando :is(#limpiar-lugares,#limpiar-piezas) { width: auto; padding-inline: 10px; font-size: 13px; }
+.compacto.editando :is(button,summary,label) { touch-action: manipulation; }
+.compacto.editando :is(.lateral,#barra-tactil) :focus-visible { outline: 2px solid var(--realce); outline-offset: -2px; }
+.compacto.editando #plano.desplazando { cursor: grab; }
+@media (max-width: 690px) {
+  .compacto.editando .cabecera-editor { flex-wrap: wrap; }
+  .compacto.editando .cabecera-editor nav { order: 1; width: 100%; justify-content: center; }
+  .compacto.editando .cabecera-editor nav button { flex: 1; }
+  .compacto.editando #historial-editor { margin-left: auto; }
+  .compacto.editando .centro .barra-estado { flex-direction: column-reverse; gap: 2px; }
+  .compacto.editando #zoom-editor { margin: 0; }
+  .compacto.editando .centro .mensajes { flex: none; height: 34px; width: 100%; text-align: center; }
+}
+@media (max-width: 374px) {
+  .compacto.editando .marca-editor { display: none; }
+  .compacto.editando #barra-tactil button { font-size: 11px; }
+}
+@media (max-height: 510px) {
+  .compacto.editando .cabecera-editor { padding-block: 2px; }
+  .compacto.editando .centro .barra-estado { flex-direction: row; }
+  .compacto.editando .centro .mensajes { flex: 1; text-align: left; }
+  .compacto.editando .centro .encabezado { flex-wrap: nowrap; }
+  .compacto.en-zonas .centro #nivel-vista { flex: 0 0 22%; }
+  .compacto.en-zonas .centro :is(#leyenda-boletos,#leyenda-vista) { width: 25%; }
+  .compacto.editando #barra-tactil button:not([hidden]) { flex-direction: row; min-height: 44px; }
+}
+@media (max-height: 510px) and (max-width: 690px) {
+  .compacto.editando .cabecera-editor { flex-wrap: nowrap; padding-inline: 5px; gap: 3px; }
+  .compacto.editando .marca-editor { display: none; }
+  .compacto.editando .cabecera-editor nav { order: 0; width: auto; flex: 1; }
+  .compacto.editando .cabecera-editor nav button { white-space: normal; line-height: 1.15; padding: 3px; }
+  .compacto.editando #vista-editor { width: 44px; font-size: 0; gap: 0; }
 }

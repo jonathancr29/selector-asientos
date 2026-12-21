@@ -96,7 +96,7 @@ function dibujarPanelBoletos() {
         if (c) return boletoDeLugar(b)?.id === c.id;
         return excluidos ? borradorBoletos.exclusiones.has(b.id) : admiteAsignacion(borradorBoletos, b) && !boletoDeLugar(b);
       });
-      seleccionarLugares(lugares, e.ctrlKey || e.metaKey, e.altKey);
+      seleccionarLugares(lugares, e.ctrlKey || e.metaKey || gestoTactil === 'sumar', e.altKey || gestoTactil === 'restar');
     };
     const muestra = document.createElement('span');
     muestra.className = 'color-editor';
@@ -196,6 +196,7 @@ function aplicarBoletos(destino) {
   const mensaje = destino ? plural(resultado.cambios.length, 'boleto asignado', 'boletos asignados') + ' · ' +
     borradorBoletos.categorias.get(destino).nombre : plural(resultado.cambios.length, 'boleto retirado', 'boletos retirados');
   registrarBoletos({ asignaciones: resultado.asignaciones }, mensaje, resultado.cambios);
+  cerrarPanelTactil();
 }
 
 function registrarBoletos(cambios, mensaje, ids) {
@@ -233,11 +234,13 @@ controlZona('sin-boleto').onclick = () => seleccionarLugares(butacasVisibles().f
 
 // ---- Simulacion local, sin tocar ni la seleccion de trabajo ni la de compra.
 function alternarPruebaBoletos(valor) {
+  reiniciarGestos();
   limpiarArea();
   cestaPrueba.clear();
   cantidadesPrueba.clear();
   entradasPrueba.clear();
   probandoBoletos = valor;
+  actualizarBarraTactil();
   for (const boton of controlZona('leyenda-boletos').children) boton.disabled = valor;
   actualizarControlesBoletos();
   actualizarVistaEditor();
@@ -248,7 +251,7 @@ function alternarPruebaBoletos(valor) {
     dibujarPrueba();
   }
   controlZona(valor ? 'volver-boletos' : 'vista-editor').focus();
-  anunciar(valor ? 'Prueba los lugares con boleto. Esta simulación no reserva.' : ayudaSeleccionLugares);
+  anunciar(valor ? 'Prueba los lugares con boleto. Esta simulación no reserva.' : ayudaSeleccionLugares());
 }
 
 function disponibleEnPrueba(b) {
@@ -259,7 +262,10 @@ function disponibleEnPrueba(b) {
 
 function probarLugar(b) {
   if (!disponibleEnPrueba(b)) return anunciar('Este lugar no está disponible en la simulación.');
-  if (entradasPrueba.has(b.zona)) return entradasPrueba.get(b.zona).focus();
+  if (entradasPrueba.has(b.zona)) {
+    abrirPanelTactil(botonPropiedades);
+    return entradasPrueba.get(b.zona).focus();
+  }
   const agregar = !cestaPrueba.has(b.id);
   const ids = b.grupo && borradorBoletos.gruposCompletos.has(b.grupo.id) ? balanceBoletos.grupos.get(b.grupo.id).ids : [b.id];
   for (const id of ids) {
@@ -317,6 +323,7 @@ function resumirPrueba() {
     cuenta.append(linea);
   }
   cuenta.append(plural(lugares, 'lugar', 'lugares') + ' · ' + dinero(total));
+  actualizarCuentaTactil(lugares);
   controlZona('vaciar-prueba').disabled = !lugares;
 }
 
