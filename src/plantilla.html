@@ -445,6 +445,11 @@
     <div class="lienzo" id="panel-nivel" role="tabpanel" tabindex="0">
       <svg id="plano" role="group" aria-label="Plano de butacas" xmlns="http://www.w3.org/2000/svg">
         <defs>
+          <pattern id="rejilla-hoja" patternUnits="userSpaceOnUse">
+            <circle id="punto-hoja"/>
+            <path id="lineas-hoja" fill="none"/>
+          </pattern>
+          <rect id="superficie-hoja" vector-effect="non-scaling-stroke"/>
           <!-- El trazo se declara UNA vez y se instancia con <use>: el path no se
                repite por butaca. -->
           <symbol id="butaca" viewBox="0 0 24 24">
@@ -494,6 +499,15 @@
             <rect x="6" y="6" width="6" height="6" fill="#383250"></rect>
           </pattern>
         </defs>
+        <g id="hoja-editor" data-cuadricula-activa="puntos" aria-hidden="true" pointer-events="none">
+          <use href="#superficie-hoja" class="papel-hoja"/>
+          <use href="#superficie-hoja" fill="url(#rejilla-hoja)" id="trama-hoja"/>
+          <use href="#superficie-hoja" class="borde-hoja"/>
+          <g id="medidas-hoja">
+            <g id="cota-ancho"><path/><text/></g>
+            <g id="cota-alto"><path/><text/></g>
+          </g>
+        </g>
         <g id="muebles"></g>
         <g id="realce-zona" aria-hidden="true"></g>
         <g id="realce-editor" aria-hidden="true"></g>
@@ -516,7 +530,7 @@
         <button id="numeros-editor" aria-pressed="false" aria-label="Mostrar números en el editor" data-tooltip="Mostrar números en el editor">123</button>
         <button id="menos-editor" aria-label="Alejar plano">−</button><span id="escala-editor"></span>
         <button id="mas-editor" aria-label="Acercar plano">+</button>
-        <button id="ajustar-editor" aria-label="Ajustar a la sala"><svg class="ico" aria-hidden="true"><use href="#i-ajustar"></use></svg></button>
+        <button id="ajustar-editor" aria-label="Ajustar a la hoja" data-tooltip="Ajustar a la hoja"><svg class="ico" aria-hidden="true"><use href="#i-ajustar"></use></svg></button>
       </div>
       <div class="mensajes">
         <p class="aviso" id="aviso" role="status"></p>
@@ -677,6 +691,21 @@
         </div>
       </section>
       <div class="interfaz-zonas" id="resumen-diseno"></div>
+      <details class="grupo" id="grupo-hoja" open>
+        <summary>Hoja del plano <span id="tamano-hoja"></span></summary>
+        <div class="cuadricula-hoja" role="group" aria-label="Cuadrícula">
+          <button type="button" data-cuadricula="puntos" aria-pressed="true">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5h.1M12 5h.1M19 5h.1M5 12h.1M12 12h.1M19 12h.1M5 19h.1M12 19h.1M19 19h.1" stroke-width="3" stroke-linecap="round"/></svg>Puntos
+          </button>
+          <button type="button" data-cuadricula="lineas" aria-pressed="false">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 2v20M12 2v20M19 2v20M2 5h20M2 12h20M2 19h20"/></svg>Líneas
+          </button>
+          <button type="button" data-cuadricula="oculta" aria-pressed="false">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3l18 18M8 4h12v12M4 8v12h12"/></svg>Oculta
+          </button>
+        </div>
+        <label><input type="checkbox" id="mostrar-medidas" checked> Mostrar medidas</label>
+      </details>
       <details class="grupo" id="grupo-capas" open>
         <summary>Capas y ajuste</summary>
         <div class="opciones-diseno">

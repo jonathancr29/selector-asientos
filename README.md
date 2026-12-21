@@ -505,6 +505,17 @@ En **Diseño del recinto** el plano queda entre las herramientas y las propiedad
   En *Archivo* puedes guardar, importar, exportar y restablecer la sala.
 - En el centro se cambia de nivel y se controla el zoom. Al arrastrar una pieza con el plano
   ampliado, acerca el puntero al borde para desplazar la vista.
+- **Hoja del plano** muestra las dimensiones del nivel en celdas. El borde separa la superficie
+  del recinto del fondo exterior. Las letras y los nombres del margen quedan fuera de la hoja.
+  Las piezas siguen respetando los espacios ocupados y las mesas no cruzan pasillos.
+- En **Propiedades → Hoja del plano** puedes elegir **Puntos** para ver los centros de las
+  celdas, **Líneas** para ver sus bordes u **Oculta** para trabajar sin cuadrícula. Al alejar
+  la vista se espacian las referencias. Acércate para ver cada celda. La cuadrícula acompaña
+  al plano al moverlo y también se ve en **Zonas y lugares**.
+- **Mostrar medidas** indica el ancho arriba y el alto a la derecha en Diseño del recinto
+  cuando hay espacio. Al ampliar se ocultan. **Ajustar a la hoja** vuelve al encuadre
+  completo del nivel. Estas preferencias son temporales. La vista del comprador y la
+  simulación de boletos quedan libres de hoja, cuadrícula y medidas.
 - A la derecha, **Propiedades** muestra las acciones de la selección. Al elegir una banda
   puedes abrir sus controles en *Plano*. **Capas y ajuste** permite ocultar límites, rótulos,
   tiradores o guías y activar el ajuste magnético a bordes cercanos. Estas opciones son
@@ -852,7 +863,7 @@ cero, por ejemplo un salón de eventos. Al elegirla se abre directamente el modo
   mesas.
 - **Sin pasillos fijos:** todas las columnas se pueden usar; el pasillo es el hueco que dejas entre
   bloques y mesas. En el panel, en lugar de bloques y pasillos, hay un campo **Ancho del lienzo** (1
-  a 40 columnas). Las piezas se quedan donde están; si alguna deja de caber, el cambio no se aplica.
+  a 60 columnas). Las piezas se quedan donde están. Si alguna deja de caber, el cambio no se aplica.
 - **El alto** es la suma de las bandas: cada espacio tiene − / + de alto, y se agregan más con
   **Agregar espacio** (o «+ espacio» dentro de una vertical). Las bandas de filas, zonas de mesas y
   franjas con verticales siguen disponibles.

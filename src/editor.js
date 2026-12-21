@@ -1340,7 +1340,7 @@ function cambiarNivelVista(id) {
   if (id === salaActual.nivel) return;
   const plano = planoEditable();
   const clave = tipoActual + ':' + salaActual.nivel;
-  vistasDeNiveles[clave] = { ...vista };
+  vistasDeNiveles[clave] = vistaRelativa();
   const nuevo = cambiarNivelPlano(plano, id);
   if (nuevo.motivo) { anunciar(nuevo.motivo); return; }
   reiniciarGestos();
@@ -1351,8 +1351,7 @@ function cambiarNivelVista(id) {
   salaActual = generarPlano(tipoActual, nuevo);
   dibujarTodo(); actualizarResumen(); actualizarAforo(salaActual); actualizarControles();
   reencuadrar();
-  const anterior = vistasDeNiveles[tipoActual + ':' + id];
-  if (anterior) { Object.assign(vista, anterior); aplicarVista(); }
+  recuperarZoom(vistasDeNiveles[tipoActual + ':' + id]);
   historiales[tipoActual]?.actualizarActual(fotoDelPlano()); actualizarEstadoEdicion();
   anunciar('Nivel ' + salaActual.niveles.find((n) => n.id === id).nombre + '. Se conserva la selección de todo el recinto.');
 }

@@ -694,29 +694,47 @@ document.getElementById('agregar-division').addEventListener('click', () => {
 // Zoom y desplazamiento: se mueve el viewBox, no el DOM.
 // ---------------------------------------------------------------------------
 let vista, vistaInicial;
+let anchoVistaPx = 0;
 
-// El encuadre abarca todo lo dibujado, butacas y muebles (escenario, mesas,
-// rotulos de fila), y la sala entera aunque una zona de mesas este vacia, mas
-// una celda de margen. Cada elemento ocupa una celda
-// salvo que declare w y h.
+// El visor mantiene una celda de margen. En el editor se reserva aire en
+// pixeles para distinguir el papel del exterior incluso en recintos grandes.
 //
 // Si el plano tiene un alto fijo (Previsualizar: ajustado a la pantalla), el encuadre
 // se ensancha o se alarga para tener la misma proporcion que el <svg>, centrado. Asi
 // el viewBox llena el elemento sin franjas y cada pixel sigue siendo una misma
 // distancia en unidades, que es lo que suponen enUnidades y el arrastre.
 function calcularEncuadre() {
-  const cajas = [...butacasVisibles(), ...muebles, { x: 0, y: 0, w: salaActual.ancho + 1, h: salaActual.alto }];
-  const margen = PASO;
-  let x = Math.min(...cajas.map((c) => c.x)) * PASO - margen;
-  let y = Math.min(...cajas.map((c) => c.y)) * PASO - margen;
-  let w = Math.max(...cajas.map((c) => c.x + (c.w || 1))) * PASO + margen - x;
-  let h = Math.max(...cajas.map((c) => c.y + (c.h || 1))) * PASO + margen - y;
+  const conHoja = modo === 'editor' && !probandoBoletos;
+  let izquierda = conHoja ? 1 : 0, arriba = 0;
+  let derecha = salaActual.ancho + 1, abajo = salaActual.alto;
+  function incluir(c) {
+    izquierda = Math.min(izquierda, c.x);
+    arriba = Math.min(arriba, c.y);
+    derecha = Math.max(derecha, c.x + (c.w || 1));
+    abajo = Math.max(abajo, c.y + (c.h || 1));
+  }
+  for (const m of muebles) incluir(m);
+  // En edicion las celdas ya estan dentro de la hoja, aun si esta vacia.
+  if (!conHoja) for (const b of butacasVisibles()) incluir(b);
   const caja = svg.getBoundingClientRect();
+  anchoVistaPx = caja.width;
+  let margen = PASO;
+  if (conHoja && caja.width && caja.height) {
+    const borde = Math.min(36, caja.width / 8, caja.height / 8);
+    margen = borde * PASO * Math.max((derecha - izquierda) / (caja.width - 2 * borde),
+      (abajo - arriba) / (caja.height - 2 * borde));
+  }
+  let x = izquierda * PASO - margen;
+  let y = arriba * PASO - margen;
+  let w = derecha * PASO + margen - x;
+  let h = abajo * PASO + margen - y;
   if (caja.width > 0 && caja.height > 0) {
     const proporcion = caja.width / caja.height;
     if (w / h < proporcion) {
       const ancho = h * proporcion;
-      x -= (ancho - w) / 2;
+      // Centrar el papel si sobra espacio, sin recortar sus rotulos laterales.
+      const centro = (1 + salaActual.ancho / 2) * PASO;
+      x = conHoja ? Math.max(x + w - ancho, Math.min(x, centro - ancho / 2)) : x - (ancho - w) / 2;
       w = ancho;
     } else {
       const alto = w / proporcion;
@@ -725,6 +743,7 @@ function calcularEncuadre() {
     }
   }
   vistaInicial = { x, y, w, h };
+  if (conHoja && anchoVistaPx && caja.height) dibujarMedidasHoja(anchoVistaPx / w, derecha * PASO, margen * anchoVistaPx / w);
   vista = { ...vistaInicial };
   aplicarVista();
 }
@@ -738,18 +757,27 @@ function ajustarAltoDelPlano() {
 
 // Vuelve a ajustar el alto y el encuadre. Con 'conservarZoom', mantiene el centro y la
 // proporcion de zoom de la vista actual (al cambiar el tamaño de la ventana).
+function vistaRelativa() {
+  return { factor: vista.w / vistaInicial.w, cx: vista.x + vista.w / 2, cy: vista.y + vista.h / 2 };
+}
+
 function reencuadrar(conservarZoom = false) {
-  const anterior = conservarZoom && vista && vistaInicial
-    ? { factor: vista.w / vistaInicial.w, cx: vista.x + vista.w / 2, cy: vista.y + vista.h / 2 } : null;
+  const anterior = conservarZoom && vista && vistaInicial ? vistaRelativa() : null;
   ajustarAltoDelPlano();
   calcularEncuadre();
-  if (anterior && anterior.factor < 0.999) {
-    vista.w = vistaInicial.w * anterior.factor;
-    vista.h = vistaInicial.h * anterior.factor;
-    vista.x = anterior.cx - vista.w / 2;
-    vista.y = anterior.cy - vista.h / 2;
-    aplicarVista();
-  }
+  recuperarZoom(anterior);
+}
+
+// Al volver a un piso puede haber cambiado el espacio del SVG. Reutilizar
+// el ancho y alto absolutos dejaria franjas y alteraria la celda del puntero.
+function recuperarZoom(anterior) {
+  if (!anterior || anterior.factor >= .999) return;
+  const factor = Math.min(1, Math.max(VISTA_MINIMA / vistaInicial.w, anterior.factor));
+  vista.w = vistaInicial.w * factor;
+  vista.h = vistaInicial.h * factor;
+  vista.x = anterior.cx - vista.w / 2;
+  vista.y = anterior.cy - vista.h / 2;
+  aplicarVista();
 }
 
 // ---------------------------------------------------------------------------
@@ -823,6 +851,10 @@ function aplicarVista() {
   vista.x = limitar(vista.x, vistaInicial.x, vistaInicial.x + vistaInicial.w - vista.w);
   vista.y = limitar(vista.y, vistaInicial.y, vistaInicial.y + vistaInicial.h - vista.h);
   svg.setAttribute('viewBox', [vista.x, vista.y, vista.w, vista.h].join(' '));
+  if (modo === 'editor' && !probandoBoletos) {
+    ajustarRejilla(anchoVistaPx / vista.w);
+    hojaEditor.classList.toggle('ampliada', vista.w < vistaInicial.w - 1e-7);
+  }
   document.getElementById('escala-editor').textContent = Math.round(100 * vistaInicial.w / vista.w) + '%';
 }
 

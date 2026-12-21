@@ -442,7 +442,20 @@
 .editando :is(.herramientas,.numeracion-oficial,.banda,.pestanas-niveles) button:is([aria-pressed=true],[aria-selected=true]) { color: white; }
 .editando .escenario { fill: #e1e8f3; stroke: #b4c1d6; stroke-width: .5; }
 .editando .escenario-texto { fill: #44536b; font-size: 4px; letter-spacing: .7px; }
-.editando .lienzo { position: relative; background-image: radial-gradient(#d6deeb .8px, transparent .9px); background-size: 16px 16px; }
+.editando .lienzo { position: relative; }
+.editando:not(.prueba-boletos) .lienzo {
+  background: #e4eaf3; --papel: #fff; --borde-hoja: #a4b6d5; --punto-hoja: #becbe0;
+  --linea-hoja: #dce4f0; --cota: #8194b2; --sombra-hoja: #253f6510;
+}
+#plano:not(.editando) #hoja-editor, .prueba-boletos #hoja-editor,
+[data-cuadricula-activa=oculta] #trama-hoja, .en-zonas #medidas-hoja,
+#hoja-editor.sin-medidas #medidas-hoja, #hoja-editor.ampliada #medidas-hoja { display: none; }
+.papel-hoja { fill: var(--papel); stroke: var(--sombra-hoja); stroke-width: 6; }
+.borde-hoja { fill: none; stroke: var(--borde-hoja); stroke-width: 1.25; }
+#punto-hoja { fill: var(--punto-hoja); }
+#lineas-hoja { stroke: var(--linea-hoja); }
+#medidas-hoja path { stroke: var(--cota); fill: none; }
+#medidas-hoja text { fill: var(--texto-tenue); text-anchor: middle; dominant-baseline: central; font: 600 12px Arial, sans-serif; }
 .interfaz-zonas { font-size: 13px; line-height: 1.45; overflow-wrap: anywhere; }
 .interfaz-zonas :is(h2,h3,p) { margin: 0; }
 .interfaz-zonas h2 { font-size: 15px; letter-spacing: -.25px; }
@@ -646,7 +659,10 @@ dialog.interfaz-zonas form > div, #paleta-editor { display: flex; justify-conten
   .app.editando { --fondo: #151d2f; --fondo-panel: #1d273c; --fondo-control: #222e46; --fondo-plano: #121a2b;
     --borde: #3c4a64; --borde-suave: #303e57; --texto: #f5f8ff; --texto-claro: #eff4ff;
     --texto-tenue: #dce5f6; --texto-apagado: #bac8df; --realce: #a6c5ff; --realce-velo: #263d67; --rojo: #ff8087; }
-  .editando .lienzo { background-image: radial-gradient(#283349 .8px, transparent .9px); }
+  .editando:not(.prueba-boletos) .lienzo {
+    background: #0b1425; --papel: #1b2940; --borde-hoja: #617897; --punto-hoja: #465d7c;
+    --linea-hoja: #344660; --cota: #7089aa; --sombra-hoja: #0003;
+  }
   #estado-revision, #resultado-revision { background: #163e3c; color: #91e6c7; }
   #estado-revision[data-estado=error], #resultado-revision.fallo { background: #4a2837; color: #ffb1bc; }
   #estado-revision[data-estado=pendiente] { background: #483a22; color: #ffd781; }
@@ -696,6 +712,16 @@ dialog.interfaz-zonas form > .campos-diseno { display: grid; grid-template-colum
   font-size: 13px; line-height: 1.5; white-space: normal; overflow-wrap: anywhere; border-radius: 8px; }
 #resumen-diseno { padding: 12px 0; border-block: 1px solid var(--borde-suave); color: var(--texto-apagado); font-size: 12px; }
 #herramientas-editor .grupo { margin: 0; }
+#tamano-hoja { margin-left: auto; color: var(--texto-apagado); font-size: 12px; font-weight: 500; }
+.cuadricula-hoja { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 5px; }
+.cuadricula-hoja button { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 7px 2px;
+  border: 1px solid var(--borde); border-radius: 8px; font: inherit; font-size: 12px;
+  color: var(--texto-tenue); background: var(--fondo-control); cursor: pointer; }
+.cuadricula-hoja button[aria-pressed=true] { color: var(--realce); border-color: currentColor; background: var(--realce-velo); font-weight: 600; }
+.cuadricula-hoja button:hover { border-color: var(--realce); }
+.cuadricula-hoja svg { width: 21px; height: 21px; stroke: currentColor; fill: none; stroke-width: 1.6; }
+#grupo-hoja label { display: flex; align-items: center; gap: 5px; min-height: 36px; font-size: 12px; color: var(--texto-tenue); cursor: pointer; }
+.compacto #grupo-hoja label { min-height: 44px; }
 #estilos-asiento { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 6px; }
 .editando .lateral #estilos-asiento button {
   position: relative; display: grid; justify-items: center; gap: 5px; margin: 0; padding: 8px 1px; border-radius: 9px; }

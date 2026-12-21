@@ -5007,6 +5007,73 @@ function referenciasDeFilasLaterales(lista, centro) {
 // Render
 // ---------------------------------------------------------------------------
 const svg = document.getElementById('plano');
+const hojaEditor = document.getElementById('hoja-editor');
+const superficieHoja = document.getElementById('superficie-hoja');
+const rejillaHoja = document.getElementById('rejilla-hoja');
+const puntoHoja = document.getElementById('punto-hoja');
+const lineasHoja = document.getElementById('lineas-hoja');
+let escalaRejilla = 0;
+
+// La columna cero es el margen de los rotulos. El origen de la hoja y
+// el de cada repeticion coinciden con las celdas que acepta motivoNoCabe.
+function dibujarHoja() {
+  superficieHoja.setAttribute('x', PASO);
+  superficieHoja.setAttribute('y', 0);
+  superficieHoja.setAttribute('width', salaActual.ancho * PASO);
+  superficieHoja.setAttribute('height', salaActual.alto * PASO);
+  document.getElementById('tamano-hoja').textContent = salaActual.ancho + ' × ' + salaActual.alto + ' celdas';
+}
+
+// Una trama para toda la hoja. Al alejar, espaciar las referencias en
+// multiplos enteros de celda. Desplazar la vista no modifica el patron.
+function ajustarRejilla(escala) {
+  if (escala === escalaRejilla || escala <= 0) return;
+  escalaRejilla = escala;
+  const px = PASO * escala;
+  const salto = px >= 8 ? 1 : px >= 1.6 ? 5 : Math.ceil(8 / px / 10) * 10;
+  const lado = salto * PASO;
+  rejillaHoja.setAttribute('x', PASO);
+  rejillaHoja.setAttribute('width', lado);
+  rejillaHoja.setAttribute('height', lado);
+  const centro = (Math.floor(salto / 2) + .5) * PASO;
+  puntoHoja.setAttribute('cx', centro);
+  puntoHoja.setAttribute('cy', centro);
+  puntoHoja.setAttribute('r', 1.05 / escala);
+  lineasHoja.setAttribute('d', 'M0 0H' + lado + 'V' + lado + 'H0Z');
+  lineasHoja.setAttribute('stroke-width', 1 / escala);
+}
+
+// Las cotas se calculan para el encuadre completo. El texto ocupa siempre
+// los mismos pixeles y la cota derecha deja sitio a las letras de fila.
+function dibujarMedidasHoja(escala, derecha, margenPx) {
+  const separacion = Math.min(16, margenPx / 2);
+  function cota(id, n, x, y, giro) {
+    const grupo = document.getElementById(id);
+    const mitad = n * PASO * escala / 2;
+    grupo.setAttribute('display', mitad < 32 || margenPx < 16 ? 'none' : 'inline');
+    grupo.setAttribute('transform', `translate(${x} ${y}) rotate(${giro}) scale(${1 / escala})`);
+    grupo.querySelector('text').textContent = n;
+    grupo.querySelector('path').setAttribute('d', `M${-mitad} -4v8m0 -4H-19M19 0H${mitad}m0 -4v8`);
+  }
+  cota('cota-ancho', salaActual.ancho, (1 + salaActual.ancho / 2) * PASO, -separacion / escala, 0);
+  cota('cota-alto', salaActual.alto, derecha + separacion / escala, salaActual.alto * PASO / 2, -90);
+}
+
+function elegirCuadricula(tipo) {
+  hojaEditor.dataset.cuadriculaActiva = tipo;
+  puntoHoja.setAttribute('display', tipo === 'puntos' ? 'inline' : 'none');
+  lineasHoja.setAttribute('display', tipo === 'lineas' ? 'inline' : 'none');
+  for (const boton of document.querySelectorAll('[data-cuadricula]')) {
+    boton.setAttribute('aria-pressed', String(boton.dataset.cuadricula === tipo));
+  }
+}
+for (const boton of document.querySelectorAll('[data-cuadricula]')) {
+  boton.addEventListener('click', () => elegirCuadricula(boton.dataset.cuadricula));
+}
+elegirCuadricula('puntos');
+document.getElementById('mostrar-medidas').addEventListener('change', e => {
+  hojaEditor.classList.toggle('sin-medidas', !e.target.checked);
+});
 const capaMuebles = document.getElementById('muebles');
 const capaRealceZona = document.getElementById('realce-zona');
 const capaButacas = document.getElementById('butacas');
@@ -5187,7 +5254,7 @@ function dibujarMuebles() {
   // izquierdo de cada vertical que no empieza en la primera columna.
   for (const r of salaActual.regiones) {
     if (r.tipo === 'banda' && r.y > 0) {
-      const x1 = r.profundidad ? r.x * PASO : 0;
+      const x1 = r.x * PASO;
       const x2 = r.profundidad ? (r.x + r.ancho) * PASO : (salaActual.ancho + 1) * PASO;
       capaMuebles.appendChild(nodo('line', { class: 'limite-banda', x1, y1: r.y * PASO, x2, y2: r.y * PASO }));
     }
@@ -5494,6 +5561,7 @@ function cambiosDeButacas({ zonaEditada }) {
 
 function dibujarTodo(edicion = null) {
   if (eventoConectado) aplicarEventoAButacas();
+  if (modo === 'editor') dibujarHoja();
   indiceEditor = modo === 'editor' ? indexarEditor() : null;
   mesasPorId = new Map(mesas.map(m => [m.id, m]));
   lugaresPorGrupo = agruparLugaresPorGrupo(indiceEditor?.visibles || butacasVisibles());
@@ -6209,29 +6277,47 @@ document.getElementById('agregar-division').addEventListener('click', () => {
 // Zoom y desplazamiento: se mueve el viewBox, no el DOM.
 // ---------------------------------------------------------------------------
 let vista, vistaInicial;
+let anchoVistaPx = 0;
 
-// El encuadre abarca todo lo dibujado, butacas y muebles (escenario, mesas,
-// rotulos de fila), y la sala entera aunque una zona de mesas este vacia, mas
-// una celda de margen. Cada elemento ocupa una celda
-// salvo que declare w y h.
+// El visor mantiene una celda de margen. En el editor se reserva aire en
+// pixeles para distinguir el papel del exterior incluso en recintos grandes.
 //
 // Si el plano tiene un alto fijo (Previsualizar: ajustado a la pantalla), el encuadre
 // se ensancha o se alarga para tener la misma proporcion que el <svg>, centrado. Asi
 // el viewBox llena el elemento sin franjas y cada pixel sigue siendo una misma
 // distancia en unidades, que es lo que suponen enUnidades y el arrastre.
 function calcularEncuadre() {
-  const cajas = [...butacasVisibles(), ...muebles, { x: 0, y: 0, w: salaActual.ancho + 1, h: salaActual.alto }];
-  const margen = PASO;
-  let x = Math.min(...cajas.map((c) => c.x)) * PASO - margen;
-  let y = Math.min(...cajas.map((c) => c.y)) * PASO - margen;
-  let w = Math.max(...cajas.map((c) => c.x + (c.w || 1))) * PASO + margen - x;
-  let h = Math.max(...cajas.map((c) => c.y + (c.h || 1))) * PASO + margen - y;
+  const conHoja = modo === 'editor' && !probandoBoletos;
+  let izquierda = conHoja ? 1 : 0, arriba = 0;
+  let derecha = salaActual.ancho + 1, abajo = salaActual.alto;
+  function incluir(c) {
+    izquierda = Math.min(izquierda, c.x);
+    arriba = Math.min(arriba, c.y);
+    derecha = Math.max(derecha, c.x + (c.w || 1));
+    abajo = Math.max(abajo, c.y + (c.h || 1));
+  }
+  for (const m of muebles) incluir(m);
+  // En edicion las celdas ya estan dentro de la hoja, aun si esta vacia.
+  if (!conHoja) for (const b of butacasVisibles()) incluir(b);
   const caja = svg.getBoundingClientRect();
+  anchoVistaPx = caja.width;
+  let margen = PASO;
+  if (conHoja && caja.width && caja.height) {
+    const borde = Math.min(36, caja.width / 8, caja.height / 8);
+    margen = borde * PASO * Math.max((derecha - izquierda) / (caja.width - 2 * borde),
+      (abajo - arriba) / (caja.height - 2 * borde));
+  }
+  let x = izquierda * PASO - margen;
+  let y = arriba * PASO - margen;
+  let w = derecha * PASO + margen - x;
+  let h = abajo * PASO + margen - y;
   if (caja.width > 0 && caja.height > 0) {
     const proporcion = caja.width / caja.height;
     if (w / h < proporcion) {
       const ancho = h * proporcion;
-      x -= (ancho - w) / 2;
+      // Centrar el papel si sobra espacio, sin recortar sus rotulos laterales.
+      const centro = (1 + salaActual.ancho / 2) * PASO;
+      x = conHoja ? Math.max(x + w - ancho, Math.min(x, centro - ancho / 2)) : x - (ancho - w) / 2;
       w = ancho;
     } else {
       const alto = w / proporcion;
@@ -6240,6 +6326,7 @@ function calcularEncuadre() {
     }
   }
   vistaInicial = { x, y, w, h };
+  if (conHoja && anchoVistaPx && caja.height) dibujarMedidasHoja(anchoVistaPx / w, derecha * PASO, margen * anchoVistaPx / w);
   vista = { ...vistaInicial };
   aplicarVista();
 }
@@ -6253,18 +6340,27 @@ function ajustarAltoDelPlano() {
 
 // Vuelve a ajustar el alto y el encuadre. Con 'conservarZoom', mantiene el centro y la
 // proporcion de zoom de la vista actual (al cambiar el tamaño de la ventana).
+function vistaRelativa() {
+  return { factor: vista.w / vistaInicial.w, cx: vista.x + vista.w / 2, cy: vista.y + vista.h / 2 };
+}
+
 function reencuadrar(conservarZoom = false) {
-  const anterior = conservarZoom && vista && vistaInicial
-    ? { factor: vista.w / vistaInicial.w, cx: vista.x + vista.w / 2, cy: vista.y + vista.h / 2 } : null;
+  const anterior = conservarZoom && vista && vistaInicial ? vistaRelativa() : null;
   ajustarAltoDelPlano();
   calcularEncuadre();
-  if (anterior && anterior.factor < 0.999) {
-    vista.w = vistaInicial.w * anterior.factor;
-    vista.h = vistaInicial.h * anterior.factor;
-    vista.x = anterior.cx - vista.w / 2;
-    vista.y = anterior.cy - vista.h / 2;
-    aplicarVista();
-  }
+  recuperarZoom(anterior);
+}
+
+// Al volver a un piso puede haber cambiado el espacio del SVG. Reutilizar
+// el ancho y alto absolutos dejaria franjas y alteraria la celda del puntero.
+function recuperarZoom(anterior) {
+  if (!anterior || anterior.factor >= .999) return;
+  const factor = Math.min(1, Math.max(VISTA_MINIMA / vistaInicial.w, anterior.factor));
+  vista.w = vistaInicial.w * factor;
+  vista.h = vistaInicial.h * factor;
+  vista.x = anterior.cx - vista.w / 2;
+  vista.y = anterior.cy - vista.h / 2;
+  aplicarVista();
 }
 
 // ---------------------------------------------------------------------------
@@ -6338,6 +6434,10 @@ function aplicarVista() {
   vista.x = limitar(vista.x, vistaInicial.x, vistaInicial.x + vistaInicial.w - vista.w);
   vista.y = limitar(vista.y, vistaInicial.y, vistaInicial.y + vistaInicial.h - vista.h);
   svg.setAttribute('viewBox', [vista.x, vista.y, vista.w, vista.h].join(' '));
+  if (modo === 'editor' && !probandoBoletos) {
+    ajustarRejilla(anchoVistaPx / vista.w);
+    hojaEditor.classList.toggle('ampliada', vista.w < vistaInicial.w - 1e-7);
+  }
   document.getElementById('escala-editor').textContent = Math.round(100 * vistaInicial.w / vista.w) + '%';
 }
 
@@ -8150,7 +8250,7 @@ function cambiarNivelVista(id) {
   if (id === salaActual.nivel) return;
   const plano = planoEditable();
   const clave = tipoActual + ':' + salaActual.nivel;
-  vistasDeNiveles[clave] = { ...vista };
+  vistasDeNiveles[clave] = vistaRelativa();
   const nuevo = cambiarNivelPlano(plano, id);
   if (nuevo.motivo) { anunciar(nuevo.motivo); return; }
   reiniciarGestos();
@@ -8161,8 +8261,7 @@ function cambiarNivelVista(id) {
   salaActual = generarPlano(tipoActual, nuevo);
   dibujarTodo(); actualizarResumen(); actualizarAforo(salaActual); actualizarControles();
   reencuadrar();
-  const anterior = vistasDeNiveles[tipoActual + ':' + id];
-  if (anterior) { Object.assign(vista, anterior); aplicarVista(); }
+  recuperarZoom(vistasDeNiveles[tipoActual + ':' + id]);
   historiales[tipoActual]?.actualizarActual(fotoDelPlano()); actualizarEstadoEdicion();
   anunciar('Nivel ' + salaActual.niveles.find((n) => n.id === id).nombre + '. Se conserva la selección de todo el recinto.');
 }
@@ -10498,7 +10597,7 @@ adaptarEditor();
 
 // El cambio de capa, los rotulos y la rotacion pueden cambiar la proporcion del plano.
 new ResizeObserver(() => {
-  if (editorCompacto() && salaActual && !punteros.size && !insercionDiseno) reencuadrar(true);
+  if (modo === 'editor' && salaActual && !punteros.size && !insercionDiseno) reencuadrar(true);
 }).observe(svg);
 
 // ---------------------------------------------------------------------------

@@ -1400,6 +1400,7 @@ test('interfaz: guardado, recarga, importacion, grupo, teclado y accesibilidad',
       await abrirEditor();
       await gestoLugar('luneta-A2');
       await protocolo.evaluar('controlZona("editar-boletos").click(); controlZona("asignar-boleto").click(); controlZona("vista-editor").click()');
+      assert.equal(await protocolo.evaluar('getComputedStyle(hojaEditor).display'), 'none');
       assert.equal(await protocolo.evaluar('porId.get("luneta-A3").nodo.getAttribute("aria-disabled")'), 'true');
       await gestoLugar('luneta-A3');
       await gestoLugar('luneta-A2');
@@ -1997,6 +1998,80 @@ test('interfaz: guardado, recarga, importacion, grupo, teclado y accesibilidad',
       return previa;
     };
 
+    const hojaEncuadrada = () => protocolo.evaluar(`(() => {
+      const caja = svg.getBoundingClientRect(), papel = document.querySelector('.papel-hoja').getBoundingClientRect();
+      const borde = document.querySelector('.borde-hoja').getBoundingClientRect();
+      const escala = caja.width / vista.w;
+      const cerca = (a,b) => Math.abs(a-b) < .01;
+      return [papel.left > caja.left && papel.right < caja.right && papel.top > caja.top && papel.bottom < caja.bottom,
+        cerca(papel.left, caja.left + (PASO-vista.x)*escala) && cerca(papel.top, caja.top-vista.y*escala),
+        cerca(papel.width,salaActual.ancho*PASO*escala) && cerca(papel.height,salaActual.alto*PASO*escala),
+        cerca(papel.x,borde.x) && cerca(papel.y,borde.y) && cerca(papel.width,borde.width) && cerca(papel.height,borde.height),
+        cerca(vista.w/vista.h,caja.width/caja.height), getComputedStyle(hojaEditor).pointerEvents === 'none'];
+    })()`);
+    await t.test('hoja: el papel termina en las cuatro esquinas y el exterior no admite piezas', async () => {
+      await iniciarDiseno();
+      assert.deepEqual(await hojaEncuadrada(), Array(6).fill(true));
+      assert.deepEqual(await protocolo.evaluar(`[controlZona('tamano-hoja').textContent, controlZona('cota-ancho').textContent,
+        controlZona('cota-alto').textContent, getComputedStyle(controlZona('panel-nivel')).backgroundImage,
+        getComputedStyle(document.querySelector('.papel-hoja')).fill !== getComputedStyle(controlZona('panel-nivel')).backgroundColor]`),
+        ['20 × 10 celdas','20','10','none',true]);
+      for (const [x,y] of [[.5,1.5],[21.5,1.5],[1.5,-.5],[1.5,10.5]]) {
+        assert.equal((await arrastrarDesde('agregar-butaca',x,y))[0],true);
+      }
+      assert.equal(await protocolo.evaluar('butacas.length'),0);
+      for (const [x,y] of [[1,0],[20,0],[20,9],[1,9]]) {
+        assert.equal((await arrastrarDesde('agregar-butaca',x+.5,y+.5))[0],false);
+      }
+      assert.deepEqual(await protocolo.evaluar('butacas.map(b=>[b.x,b.y])'),[[1,0],[20,0],[20,9],[1,9]]);
+      await protocolo.evaluar("controlZona('vista-editor').click()");
+      assert.equal(await protocolo.evaluar('getComputedStyle(hojaEditor).display'),'none');
+    });
+
+    await t.test('hoja: refleja las dimensiones confirmadas, el rechazo y el historial de bandas', async () => {
+      await iniciarDiseno();
+      const tamano = () => protocolo.evaluar(`[superficieHoja.width.baseVal.value/PASO,superficieHoja.height.baseVal.value/PASO,
+        controlZona('tamano-hoja').textContent, butacas.length]`);
+      await arrastrarDesde('agregar-butaca',20.5,9.5);
+      await protocolo.evaluar("controlZona('ancho-lienzo').value='12'; controlZona('aplicar-ancho-lienzo').click()");
+      assert.deepEqual(await tamano(),[20,10,'20 × 10 celdas',1]);
+      await protocolo.evaluar(`controlZona('ancho-lienzo').value='40'; controlZona('aplicar-ancho-lienzo').click();
+        controlZona('agregar-espacio').click()`);
+      assert.deepEqual(await tamano(),[40,14,'40 × 14 celdas',1]);
+      assert.deepEqual(await hojaEncuadrada(),Array(6).fill(true));
+      await protocolo.evaluar("controlZona('deshacer').click(); controlZona('deshacer').click()");
+      assert.deepEqual(await tamano(),[20,10,'20 × 10 celdas',1]);
+      await protocolo.evaluar("controlZona('rehacer').click()");
+      assert.deepEqual(await tamano(),[40,10,'40 × 10 celdas',1]);
+      assert.deepEqual(await hojaEncuadrada(),Array(6).fill(true));
+    });
+
+    await t.test('hoja: la trama comparte la rejilla, el zoom y el desplazamiento sin editar el mapa', async () => {
+      await iniciarDiseno();
+      const firma = await protocolo.evaluar('fotoDelPlano().firma');
+      const trama = () => protocolo.evaluar(`(() => {
+        const x = rejillaHoja.x.baseVal.value + puntoHoja.cx.baseVal.value + 8*PASO;
+        const y = puntoHoja.cy.baseVal.value + 4*PASO;
+        const p = new DOMPoint(x,y).matrixTransform(svg.getScreenCTM());
+        const c = celdaBajo({clientX:p.x,clientY:p.y});
+        return [x/PASO,y/PASO,c.x,c.y,rejillaHoja.width.baseVal.value/PASO,
+          rejillaHoja.height.baseVal.value/PASO,getComputedStyle(controlZona('medidas-hoja')).display !== 'none'];
+      })()`);
+      assert.deepEqual(await trama(),[9.5,4.5,9,4,1,1,true]);
+      await protocolo.evaluar("controlZona('mas-editor').click(); vista.x+=PASO; aplicarVista()");
+      assert.deepEqual(await trama(),[9.5,4.5,9,4,1,1,false]);
+      await protocolo.evaluar("controlZona('ajustar-editor').click(); document.querySelector('[data-cuadricula=lineas]').click()");
+      assert.deepEqual(await hojaEncuadrada(), Array(6).fill(true));
+      assert.deepEqual(await protocolo.evaluar(`[getComputedStyle(puntoHoja).display, getComputedStyle(lineasHoja).display,
+        lineasHoja.getBBox().width, lineasHoja.getBBox().height,controlZona('escala-editor').textContent]`),['none','inline',12,12,'100%']);
+      await protocolo.evaluar("document.querySelector('[data-cuadricula=oculta]').click(); controlZona('mostrar-medidas').click()");
+      assert.deepEqual(await protocolo.evaluar(`[getComputedStyle(controlZona('trama-hoja')).display,
+        getComputedStyle(controlZona('medidas-hoja')).display, document.querySelector('.borde-hoja').getBoundingClientRect().width > 0,
+        historiales[tipoActual].puedeDeshacer(),fotoDelPlano().firma]`),['none','none',true,false,firma]);
+      await protocolo.evaluar("document.querySelector('[data-cuadricula=puntos]').click(); controlZona('mostrar-medidas').click()");
+      assert.deepEqual(await trama(),[9.5,4.5,9,4,1,1,true]);
+    });
+
     await t.test('diseno: arrastrar desde la biblioteca, cancelar y rechazar colisiones sin consumir IDs', async () => {
       await iniciarDiseno();
       assert.deepEqual(await arrastrarDesde('agregar-butaca',3.5,2.5), [false,0,0]);
@@ -2172,6 +2247,32 @@ test('interfaz: guardado, recarga, importacion, grupo, teclado y accesibilidad',
       await abrirEditor();
       await emularPantalla(ancho,alto);
     };
+    await t.test('hoja tactil: niveles, orientacion, trama adaptativa y encuadre', async () => {
+      await iniciarTactil();
+      await tocar('#modo-diseno');
+      await protocolo.evaluar("redibujar('mapa-en-blanco'); controlZona('nombre-nivel').value='Balcón'; controlZona('agregar-nivel').click()");
+      assert.equal(await protocolo.evaluar("controlZona('tamano-hoja').textContent"),'30 × 30 celdas');
+      await tocar('#mas-editor');
+      await tocar('#pestana-n1');
+      await emularPantalla(844,390);
+      await tocar('#pestana-n2');
+      assert.equal(await protocolo.evaluar(`vista.w < vistaInicial.w && Math.abs(vista.w/vista.h-svg.clientWidth/svg.clientHeight)<.01`),true);
+      await tocar('#ajustar-editor');
+      assert.deepEqual(await hojaEncuadrada(), Array(6).fill(true));
+      assert.equal(await protocolo.evaluar(`rejillaHoja.width.baseVal.value > PASO &&
+        rejillaHoja.width.baseVal.value % PASO === 0 && puntoHoja.cx.baseVal.value % PASO === PASO/2`),true);
+      await emularPantalla(390,844);
+      await tocar('#pestana-n1');
+      await tocar('#abrir-propiedades');
+      await protocolo.evaluar("controlZona('grupo-hoja').scrollIntoView({block:'center'})");
+      await tocar('[data-cuadricula=lineas]');
+      assert.equal(await protocolo.evaluar('hojaEditor.dataset.cuadriculaActiva'),'lineas');
+      await protocolo.tecla('Escape','Escape',27);
+      assert.deepEqual(await hojaEncuadrada(), Array(6).fill(true));
+      assert.equal(await protocolo.evaluar("controlZona('tamano-hoja').textContent"),'20 × 10 celdas');
+      await emularPantalla(1280,800,false);
+    });
+
     await t.test('tactil: paneles, foco, orientacion, controles y retorno al escritorio', async () => {
       await iniciarTactil();
       const cabe = () => protocolo.evaluar(`(() => {
