@@ -59,7 +59,7 @@ function construirSombra(piezas) {
       g.appendChild(nodo('rect', { class: 'tablero', x: tablero.dx * PASO + 1, y: tablero.dy * PASO + 1,
         width: tablero.w * PASO - 2, height: tablero.h * PASO - 2, rx: 4 }));
     }
-    for (const { dx, dy, mira } of lugares) g.appendChild(glifoButaca(dx, dy, mira));
+    for (const { dx, dy, mira } of lugares) g.appendChild(glifoButaca(dx, dy, mira, salaActual.estiloAsiento));
     sombra.appendChild(g);
   }
 }
@@ -1392,19 +1392,52 @@ function actualizarPestanasNiveles() {
   }
   document.getElementById('panel-nivel').setAttribute('aria-labelledby', 'pestana-' + salaActual.nivel);
 }
+// La presentacion no cambia el inventario ni la geometria. Mantener los
+// objetos de todos los pisos conserva el indice y los destinos de teclado.
+function confirmarPresentacion(nuevo, mensaje) {
+  if (nuevo.motivo) { anunciar(nuevo.motivo); actualizarControlesGeometria(); return; }
+  planos[tipoActual] = nuevo;
+  const niveles = new Map(nuevo.niveles.map(n => [n.id, n]));
+  salaActual.datosNiveles.niveles = copiarDatos(nuevo.niveles);
+  salaActual.estiloAsiento = estiloDeNivel(niveles.get(salaActual.nivel));
+  for (const b of butacas) {
+    const nivel = niveles.get(b.nivel);
+    b.estiloAsiento = estiloDeNivel(nivel);
+    b.butacaNumerada = nivel.butacasNumeradas === true;
+  }
+  dibujarButacas();
+  actualizarControlesGeometria();
+  historiales[tipoActual].registrar(fotoDelPlano());
+  actualizarEstadoEdicion();
+  anunciar(mensaje);
+}
 document.getElementById('butacas-numeradas').addEventListener('change', (e) => {
   if (modo !== 'editor') return;
   const nuevo = mostrarButacasNumeradas(planoEditable(), salaActual.nivel, e.target.checked);
-  if (nuevo.motivo) { anunciar(nuevo.motivo); actualizarControlesGeometria(); return; }
-  planos[tipoActual] = nuevo;
-  regenerar('Presentación de butacas actualizada; números e IDs conservados.');
+  confirmarPresentacion(nuevo, e.target.checked ? 'Números visibles en este nivel.' : 'Números ocultos en este nivel.');
 });
-document.getElementById('silueta-amplia').addEventListener('change', (e) => {
+function aplicarEstiloAsiento(estilo, todos = false) {
   if (modo !== 'editor') return;
-  const nuevo = mostrarSiluetaAmplia(planoEditable(), salaActual.nivel, e.target.checked);
-  if (nuevo.motivo) { anunciar(nuevo.motivo); actualizarControlesGeometria(); return; }
-  planos[tipoActual] = nuevo;
-  regenerar('Silueta de butacas actualizada; números e IDs conservados.');
+  if (!todos && estilo === salaActual.estiloAsiento) return;
+  const nuevo = cambiarEstiloAsiento(planoEditable(), salaActual.nivel, estilo, todos);
+  confirmarPresentacion(nuevo, todos ? 'Estilo aplicado a todos los niveles.' : 'Estilo aplicado al nivel actual.');
+}
+const botonesEstilo = document.querySelectorAll('[data-estilo-asiento]');
+for (const boton of botonesEstilo) {
+  const estilo = boton.dataset.estiloAsiento;
+  const muestra = boton.querySelector('svg');
+  muestra.classList.add(estilo);
+  const numero = nodo('text', { class: 'numero-muestra' });
+  numero.textContent = '12';
+  const mira = estilo === 'moderno' ? 180 : 0;
+  centrarEnAsiento(numero, { x: 0, y: 0, mira, estiloAsiento: estilo });
+  muestra.append(glifoButaca(0, 0, mira, estilo), numero);
+  boton.addEventListener('click', () => aplicarEstiloAsiento(estilo));
+}
+document.getElementById('estilo-todos').addEventListener('click', () => aplicarEstiloAsiento(salaActual.estiloAsiento, true));
+document.getElementById('ver-colores-zonas').addEventListener('click', () => {
+  abrirSeccionEditor('seleccion');
+  document.getElementById('modo-zonas').focus();
 });
 document.getElementById('agregar-nivel').addEventListener('click', () => {
   const nuevo = agregarNivel(planoEditable(), document.getElementById('nombre-nivel').value);
@@ -1427,11 +1460,20 @@ document.getElementById('eliminar-nivel').addEventListener('click', () => {
 function actualizarControlesGeometria() {
   if (!salaActual) return;
   const plano = planos[tipoActual] || TIPOS_DE_SALA[tipoActual];
-  document.getElementById('butacas-numeradas').checked = nivelesDe(plano).find((n) => n.id === salaActual.nivel)?.butacasNumeradas === true;
-  document.getElementById('butacas-numeradas').disabled = modo !== 'editor' || plano.revisionFisica?.estado === 'publicada';
-  const nivel = nivelesDe(plano).find(n => n.id === salaActual.nivel);
-  document.getElementById('silueta-amplia').checked = nivel?.siluetaAmplia === true || nivel?.butacasNumeradas === true;
-  document.getElementById('silueta-amplia').disabled = modo !== 'editor' || plano.revisionFisica?.estado === 'publicada';
+  const niveles = nivelesDe(plano);
+  const nivel = niveles.find(n => n.id === salaActual.nivel);
+  const bloqueado = modo !== 'editor' || plano.revisionFisica?.estado === 'publicada';
+  const numeros = document.getElementById('butacas-numeradas');
+  numeros.checked = nivel?.butacasNumeradas === true;
+  numeros.disabled = bloqueado;
+  document.getElementById('estilos-asiento').classList.toggle('con-numeros', numeros.checked);
+  for (const boton of botonesEstilo) {
+    boton.setAttribute('aria-pressed', String(boton.dataset.estiloAsiento === salaActual.estiloAsiento));
+    boton.disabled = bloqueado;
+  }
+  const todos = document.getElementById('estilo-todos');
+  todos.hidden = niveles.length === 1;
+  todos.disabled = bloqueado || niveles.every(n => estiloDeNivel(n) === salaActual.estiloAsiento);
   actualizarPestanasNiveles();
   document.getElementById('eliminar-nivel').disabled = salaActual.niveles.length === 1;
   const p = piezaPorId(mesaActiva);

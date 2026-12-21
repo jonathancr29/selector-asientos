@@ -292,10 +292,13 @@ comentarios `// ----`.
   Modalidad e identidad de zona permanecen fijas durante la sesión; recargar es explícito.
   Las zonas con grupos físicos siguen venta individual o completa, no general.
 
-- **Icono numerado por nivel:** `butacasNumeradas` es una opción de presentación, no una
-  asignación de etiquetas. El número usa la etiqueta vigente y permanece horizontal;
-  las marcas se buscan por clase, no por posición de hijo, y se colocan aparte del texto.
-  `siluetaAmplia` permite el mismo icono sin número; desactivar los números lo conserva.
+- **Estilo de asiento por nivel.** Solo las plantillas nuevas empiezan con
+  `estiloAsiento` moderno. Al leer un mapa sin ese campo, `estiloDeNivel` resuelve amplio si
+  tiene `siluetaAmplia` o `butacasNumeradas` activadas y clásico en los demás casos. Evita
+  materializar el valor al validar o abrir, pues cambiaría la huella de revisiones congeladas.
+  Cambiar el estilo en todos los pisos conserva la numeración de cada uno en un solo paso.
+  `butacasNumeradas` usa la etiqueta vigente y conserva la forma. El texto permanece horizontal.
+  Busca las marcas por clase y colócalas aparte del texto, dentro de la celda.
   El evento general oculta números y etiquetas individuales sin borrar los del inventario.
   Conserva área de clic, foco, selección y los iconos clásicos de niveles sin las opciones.
 

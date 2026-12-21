@@ -734,6 +734,7 @@ test('interfaz: guardado, recarga, importacion, grupo, teclado y accesibilidad',
 
     await t.test('butacas numeradas: opcion local, numeros horizontales, estados y reapertura', async () => {
       await protocolo.evaluar(`(()=>{const m=${JSON.stringify(ejemploEvento.mapa)};m.nombre='Numeracion navegador';m.revisionFisica.estado='borrador';delete m.revisionFisica.huella;
+        m.niveles[0].siluetaAmplia=true;
         redibujar(registrarMapa(m));cambiarModo('editor');window.__inventarioNumeros=JSON.stringify(planoEditable().identidadFisica);
         document.querySelector('#butacas-numeradas').click();cambiarModo('vista');})()`);
       assert.equal(await protocolo.evaluar('document.querySelectorAll(".numero-butaca").length'), await protocolo.evaluar('butacasVisibles().length'));
@@ -752,12 +753,12 @@ test('interfaz: guardado, recarga, importacion, grupo, teclado y accesibilidad',
       assert.equal(await protocolo.evaluar('document.querySelectorAll(".numero-butaca").length'), await protocolo.evaluar('butacasVisibles().length'));
       await protocolo.evaluar(`cambiarModo('editor');document.querySelector('#butacas-numeradas').click();`);
       assert.equal(await protocolo.evaluar('document.querySelectorAll(".numero-butaca").length'), 0);
-      assert.equal(await protocolo.evaluar('document.getElementById("silueta-amplia").checked'), true);
+      assert.equal(await protocolo.evaluar('document.querySelector("[data-estilo-asiento=amplio]").ariaPressed'), 'true');
       assert.equal(await protocolo.evaluar('[...document.querySelectorAll(".butaca > use:not(.marca)")].every(n=>n.getAttribute("href")==="#butaca-numerada")'), true);
       await protocolo.evaluar(`restaurarEdicion('deshacer');`);
       assert.ok(await protocolo.evaluar('document.querySelectorAll(".numero-butaca").length') > 0);
-      await protocolo.evaluar(`document.querySelector('#silueta-amplia').click();`);
-      assert.equal(await protocolo.evaluar('document.querySelectorAll(".numero-butaca").length'), 0);
+      await protocolo.evaluar(`document.querySelector('[data-estilo-asiento=clasico]').click();`);
+      assert.equal(await protocolo.evaluar('document.querySelectorAll(".numero-butaca").length'), await protocolo.evaluar('butacasVisibles().length'));
       assert.equal(await protocolo.evaluar('[...document.querySelectorAll(".butaca > use:not(.marca)")].every(n=>n.getAttribute("href")==="#butaca")'), true);
       await protocolo.evaluar(`restaurarEdicion('deshacer');`);
       assert.ok(await protocolo.evaluar('document.querySelectorAll(".numero-butaca").length') > 0);
@@ -1141,6 +1142,34 @@ test('interfaz: guardado, recarga, importacion, grupo, teclado y accesibilidad',
       await protocolo.evaluar('SelectorAsientos.cerrarEvento()');
     });
 
+    await t.test('estilos de asiento: mapa anterior, todos los niveles, deshacer y recargar', async () => {
+      await protocolo.evaluar(`(() => {
+        const m = ${JSON.stringify(ejemploEvento.mapa)};
+        m.nombre = 'Estilos navegador';
+        m.revisionFisica.estado = 'borrador'; delete m.revisionFisica.huella;
+        m.niveles[1].butacasNumeradas = true;
+        redibujar(registrarMapa(m)); cambiarModo('editor'); controlZona('modo-diseno').click();
+      })()`);
+      const estilos = () => protocolo.evaluar('planoEditable().niveles.map(estiloDeNivel)');
+      const simbolo = () => protocolo.evaluar('document.querySelector(".butaca > use").getAttribute("href")');
+      assert.equal(await simbolo(), '#butaca');
+      await protocolo.evaluar('document.querySelector("[data-estilo-asiento=moderno]").click()');
+      assert.deepEqual(await estilos(), ['moderno', 'amplio', 'clasico']);
+      assert.equal(await simbolo(), '#butaca-moderna');
+      await protocolo.evaluar("controlZona('estilo-todos').click()");
+      assert.deepEqual(await estilos(), ['moderno', 'moderno', 'moderno']);
+      await protocolo.evaluar("restaurarEdicion('deshacer')");
+      assert.deepEqual(await estilos(), ['moderno', 'amplio', 'clasico']);
+      await protocolo.evaluar("restaurarEdicion('rehacer'); guardarMapa();");
+      const carga = protocolo.evento('Page.loadEventFired');
+      await protocolo.enviar('Page.reload', {ignoreCache:true}); await carga;
+      await protocolo.evaluar("redibujar('mapa:Estilos navegador'); cambiarModo('vista'); cambiarNivelVista('n2')");
+      assert.equal(await simbolo(), '#butaca-moderna');
+      assert.ok(await protocolo.evaluar('document.querySelectorAll(".numero-butaca").length') > 0);
+      await protocolo.evaluar("cambiarNivelVista('n1')");
+      assert.equal(await protocolo.evaluar('document.querySelectorAll(".numero-butaca").length'), 0);
+    });
+
     await t.test('conector: recursos externos funcionan bajo CSP sin estilos ni scripts inline', async () => {
       await protocolo.evaluar('for(const h of Object.values(historiales))h.marcarGuardado();actualizarEstadoEdicion()');
       await protocolo.enviar('Page.addScriptToEvaluateOnNewDocument',{source:"window.__cspViolaciones=[];document.addEventListener('securitypolicyviolation',e=>__cspViolaciones.push(e.violatedDirective));"});
@@ -1149,9 +1178,10 @@ test('interfaz: guardado, recarga, importacion, grupo, teclado y accesibilidad',
       assert.equal(await protocolo.evaluar('document.querySelectorAll("style,script:not([src]),[style],[onclick]").length'),0);
       const estilo=await protocolo.evaluar('getComputedStyle(document.body).backgroundColor');assert.notEqual(estilo,'rgba(0, 0, 0, 0)');
       await protocolo.evaluar(`(()=>{const f=${JSON.stringify(ejemploEvento)};f.mapa.revisionFisica.estado='borrador';
-        delete f.mapa.revisionFisica.huella;f.mapa.niveles[0].butacasNumeradas=true;
+        delete f.mapa.revisionFisica.huella;f.mapa.niveles[0].butacasNumeradas=true;f.mapa.niveles[0].estiloAsiento='moderno';
         f.mapa=publicarRevisionFisica(f.mapa).mapa;f.evento.evento.revision={...f.mapa.revisionFisica};SelectorAsientos.cargarEvento(f);})()`);
       assert.ok(await protocolo.evaluar('document.querySelectorAll(".numero-butaca").length') > 0);
+      assert.equal(await protocolo.evaluar('document.querySelector(".butaca > use").getAttribute("href")'), '#butaca-moderna');
       await protocolo.evaluar(`document.querySelector('.butaca[data-id="F3-1-1"]').focus()`);await protocolo.tecla('Enter','Enter',13);
       assert.equal(await protocolo.evaluar('SelectorAsientos.seleccion().cantidad'),2);
       await protocolo.evaluar(`SelectorAsientos.cerrarEvento();SelectorAsientos.cargarEvento(${JSON.stringify(ejemploGeneral)});explorarZona('general');SelectorAsientos.cantidadGeneral('general',1);`);
@@ -1543,6 +1573,53 @@ test('interfaz: guardado, recarga, importacion, grupo, teclado y accesibilidad',
       assert.deepEqual(await protocolo.evaluar('[zonas.zona1.nombre, revisionEditor.lotes.some(l => l.tipo === "provisional"), revisionEditor.lotes.some(l => l.tipo === "mixta")]'), ['Frente', false, true]);
     });
 
+    await t.test('estilos de asiento: formas, giro, selección y números temporales en el mismo plano', async () => {
+      await abrirEditor();
+      await protocolo.evaluar(`controlZona('modo-diseno').click();
+        window.__lugaresEstilo = butacasVisibles().map(b => [b,b.nodo]);
+        window.__indiceEstilo = indiceEditor;
+        window.__celdas = () => butacasVisibles().map(b => [b.id, b.numero, b.zona, b.estado,
+          b.nodo.firstElementChild.outerHTML, b.mira]);`);
+      const antes = await protocolo.evaluar('__celdas()');
+      assert.equal(await protocolo.evaluar('salaActual.estiloAsiento'), 'moderno');
+      for (const [estilo, simbolo] of [['clasico','#butaca'], ['amplio','#butaca-numerada'], ['moderno','#butaca-moderna']]) {
+        await protocolo.evaluar(`document.querySelector('[data-estilo-asiento=${estilo}]').click()`);
+        assert.deepEqual(await protocolo.evaluar('__celdas()'), antes);
+        assert.equal(await protocolo.evaluar('__indiceEstilo === indiceEditor && __lugaresEstilo.every(([b,g]) => porId.get(b.id) === b && b.nodo === g)'), true);
+        assert.equal(await protocolo.evaluar(`butacasVisibles().every(b => {
+          const giro = b.nodo.children[1].transform.baseVal;
+          return (giro.numberOfItems ? giro.getItem(0).angle : 0) === ('${estilo}' === 'moderno' ? (b.mira + 180) % 360 : b.mira);
+        })`), true);
+        assert.equal(await protocolo.evaluar(`[...document.querySelectorAll('.butaca > use:not(.marca), .leyenda .muestra > use:first-child')]
+          .every(n => n.getAttribute('href') === '${simbolo}')`), true);
+        assert.deepEqual(await protocolo.evaluar('[...elegidas]'), ['luneta-A1']);
+        await protocolo.evaluar("cambiarHerramienta('zona'); controlZona('zona-pincel').value = 'luneta'; controlZona('zona-pincel').dispatchEvent(new Event('change'))");
+        const pincel = await protocolo.evaluar(`(() => {
+          const g = porId.get('luneta-A4').nodo;
+          return [getComputedStyle(g.firstChild).fill.includes('trama-pincel'), !!g.querySelector('.marca'),
+            getComputedStyle(g).getPropertyValue('--relleno-moderno').includes('trama-pincel-moderna')];
+        })()`);
+        assert.deepEqual(pincel, [estilo === 'clasico', estilo === 'amplio', estilo === 'moderno']);
+        await protocolo.evaluar("cambiarHerramienta('mesas'); window.__indiceEstilo = indiceEditor");
+      }
+      await protocolo.evaluar("controlZona('ver-colores-zonas').click(); seleccionarLugares([porId.get('luneta-A2')],false,false)");
+      const marca = () => protocolo.evaluar(`(() => {
+        const g = porId.get('luneta-A2').nodo;
+        return [g.children[1].getAttribute('href'),g.querySelector('.marca').getAttribute('width'),!!g.querySelector('.numero-butaca')];
+      })()`);
+      assert.deepEqual(await marca(), ['#butaca-moderna','10',false]);
+      await protocolo.evaluar("controlZona('numeros-editor').click()");
+      assert.deepEqual(await marca(), ['#butaca-moderna','3',true]);
+      assert.equal(await protocolo.evaluar(`[...document.querySelectorAll('#butacas .marca')].every(m => {
+        const caja = m.getBoundingClientRect(), celda = m.parentNode.firstElementChild.getBoundingClientRect();
+        return caja.width > 0 && caja.left >= celda.left && caja.right <= celda.right + .1 &&
+          caja.top >= celda.top - .1 && caja.bottom <= celda.bottom;
+      })`), true);
+      assert.equal(await protocolo.evaluar('butacasVisibles().every(b => !b.nodo.querySelector(".numero-butaca").hasAttribute("transform"))'), true);
+      await protocolo.evaluar("controlZona('numeros-editor').click()");
+      assert.deepEqual(await marca(), ['#butaca-moderna','10',false]);
+    });
+
     await t.test('editor: seleccionar, pintar y reasignar filas sin regenerar ni tocar otra zona', async () => {
       await abrirEditor();
       const resultado = await protocolo.evaluar(`(() => {
@@ -1575,7 +1652,7 @@ test('interfaz: guardado, recarga, importacion, grupo, teclado y accesibilidad',
           pincel.dispatchEvent(new Event('change'));
           const ocupada = porId.get('luneta-B5').nodo;
           const marcas = [ocupada.getAttribute('aria-checked'), !!ocupada.querySelector('.marca-ocupada'),
-            getComputedStyle(porId.get('luneta-A4').nodo.firstChild).fill.includes('trama-pincel')];
+            getComputedStyle(porId.get('luneta-A4').nodo).getPropertyValue('--relleno-moderno').includes('trama-pincel-moderna')];
           pintarZona(a.nodo);
           const foco = document.activeElement === a.nodo;
           aplicarArea(marco, true);
@@ -2222,6 +2299,17 @@ test('interfaz: guardado, recarga, importacion, grupo, teclado y accesibilidad',
       assert.deepEqual(await protocolo.evaluar('[probandoBoletos,panelTactil,[...lugaresEditor],[...elegidas],fotoDelPlano().firma]'),
         [false,null,['luneta-A2'],['luneta-A1'],firma]);
       await protocolo.evaluar('borradorBoletos.historial.marcarGuardado()');
+    });
+
+    await t.test('tactil: elegir estilo y activar números en el inspector', async () => {
+      await iniciarTactil();
+      await tocar('#modo-diseno');
+      await tocar('#abrir-propiedades');
+      await protocolo.evaluar("controlZona('grupo-asientos').scrollIntoView({block:'center'})");
+      await tocar('[data-estilo-asiento=clasico]');
+      await tocar('#butacas-numeradas');
+      assert.deepEqual(await protocolo.evaluar('[salaActual.estiloAsiento,!!document.querySelector(".clasico .numero-butaca")]'), ['clasico',true]);
+      await emularPantalla(1280,800,false);
     });
 
     await t.test('tactil: colocar una butaca, moverla y deshacer desde la cabecera', async () => {

@@ -6,7 +6,6 @@ let filtroRevision = '';
 let loteActivo = null;
 let realceActivo = false;
 const vistaDeBoletos = () => capaEditor === 'boletos' || probandoBoletos;
-const numerosEnEditor = () => modo === 'editor' && herramienta === 'seleccion' && !probandoBoletos && numerosEditor === true;
 const clavesVista = {
   estructura: {
     fila: ['Filas', '#436ee8'], sector: ['Sectores', '#0b8974'], mesa: ['Mesas', '#9056d6'], palco: ['Palcos', '#ca6826'],

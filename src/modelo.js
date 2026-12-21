@@ -246,6 +246,12 @@ const TIPOS_DE_SALA = {
   },
 };
 
+// Solo las plantillas iniciales crean recintos. Un mapa importado (incluso sin
+// niveles) debe conservar su aspecto y la huella de la revision publicada.
+for (const plantilla of Object.values(TIPOS_DE_SALA)) {
+  plantilla.niveles = [{ id: 'n1', nombre: 'Planta baja', estiloAsiento: 'moderno' }];
+}
+
 // ---------------------------------------------------------------------------
 // Franjas divididas y bandas verticales.
 //
@@ -1081,6 +1087,8 @@ const CAMPOS_DE_NIVEL = ['distribucion', 'bandas', 'mesas', 'bloquesFilas', 'for
 const copiarDatos = (dato) => JSON.parse(JSON.stringify(dato));
 const geometriaDeNivel = (plano) => copiarDatos(Object.fromEntries(CAMPOS_DE_NIVEL.filter((k) => plano[k] !== undefined).map((k) => [k, plano[k]])));
 const nivelesDe = (plano) => plano.niveles || [{ id: 'n1', nombre: 'Planta baja' }];
+const ESTILOS_ASIENTO = ['clasico', 'amplio', 'moderno'];
+const estiloDeNivel = n => n.estiloAsiento ?? (n.siluetaAmplia || n.butacasNumeradas ? 'amplio' : 'clasico');
 let nivelGenerado = 'n1';
 const butacasVisibles = () => butacas.filter((b) => !b.nivel || b.nivel === nivelGenerado);
 
@@ -1108,7 +1116,8 @@ function agregarNivel(plano, nombre) {
   const id = 'n' + (nuevo.siguienteNivel || 2);
   nuevo.siguienteNivel = (nuevo.siguienteNivel || 2) + 1;
   const banda = 'banda' + nuevo.siguienteBanda++;
-  nuevo.niveles.push({ id, nombre: nombre.trim(), plano: { lienzo: true, distribucion: { bloques: [30], pasillos: [] },
+  const origen = niveles.find(n => n.id === plano.nivelEnEdicion) || niveles[0];
+  nuevo.niveles.push({ id, nombre: nombre.trim(), estiloAsiento: estiloDeNivel(origen), plano: { lienzo: true, distribucion: { bloques: [30], pasillos: [] },
     bandas: [{ id: banda, tipo: 'espacio', alto: 30 }], mesas: [], bloquesFilas: [], formas: [], butacasSueltas: [], escenario: null, regionesLibres: [] } });
   return cambiarNivelPlano(nuevo, id);
 }
@@ -1124,21 +1133,27 @@ function mostrarButacasNumeradas(plano, id, mostrar) {
   if (typeof mostrar !== 'boolean' || !nivelesDe(plano).some((n) => n.id === id)) return { motivo: 'nivel u opción inválidos' };
   if (plano.revisionFisica?.estado === 'publicada') return { motivo: 'Crea un borrador antes de cambiar la presentación del nivel.' };
   const nuevo = copiarPlano(plano);
-  nuevo.niveles = copiarDatos(nivelesDe(plano));
+  nuevo.niveles ??= nivelesDe(plano);
   const nivel = nuevo.niveles.find((n) => n.id === id);
-  if (nivel.butacasNumeradas) nivel.siluetaAmplia = true;
+  // En mapas antiguos la etiqueta implicaba la silueta amplia. Fijar la
+  // forma antes de cambiar la etiqueta evita cambiar ambas a la vez.
+  nivel.estiloAsiento = estiloDeNivel(nivel);
+  delete nivel.siluetaAmplia;
   if (mostrar) nivel.butacasNumeradas = true;
   else delete nivel.butacasNumeradas;
   return nuevo;
 }
-function mostrarSiluetaAmplia(plano, id, mostrar) {
-  if (typeof mostrar !== 'boolean' || !nivelesDe(plano).some(n => n.id === id)) return { motivo: 'nivel u opción inválidos' };
+function cambiarEstiloAsiento(plano, id, estilo, todos = false) {
+  if (!ESTILOS_ASIENTO.includes(estilo) || typeof todos !== 'boolean' || !nivelesDe(plano).some(n => n.id === id)) return { motivo: 'nivel o estilo de asiento inválidos' };
   if (plano.revisionFisica?.estado === 'publicada') return { motivo: 'Crea un borrador antes de cambiar la presentación del nivel.' };
   const nuevo = copiarPlano(plano);
-  nuevo.niveles = copiarDatos(nivelesDe(plano));
-  const nivel = nuevo.niveles.find(n => n.id === id);
-  if (mostrar) nivel.siluetaAmplia = true;
-  else { delete nivel.siluetaAmplia; delete nivel.butacasNumeradas; }
+  nuevo.niveles ??= nivelesDe(plano);
+  for (const nivel of nuevo.niveles) {
+    if (!todos && nivel.id !== id) continue;
+    if (estiloDeNivel(nivel) === estilo) continue;
+    nivel.estiloAsiento = estilo;
+    delete nivel.siluetaAmplia;
+  }
   return nuevo;
 }
 function eliminarNivel(plano, id) {
@@ -1168,7 +1183,12 @@ function generarPlano(tipo, plano = null) {
     sala = generarPlanoNivel(definicion, n.id === activo && !plano ? null : local);
     sala.nivel = n.id;
     sala.niveles = niveles.map(({ id, nombre }) => ({ id, nombre }));
-    for (const b of butacas) { b.nivel = n.id; b.nombreNivel = n.nombre; b.butacaNumerada = n.butacasNumeradas === true; b.siluetaAmplia = n.siluetaAmplia === true || b.butacaNumerada; }
+    sala.estiloAsiento = estiloDeNivel(n);
+    for (const b of butacas) {
+      b.nivel = n.id; b.nombreNivel = n.nombre;
+      b.butacaNumerada = n.butacasNumeradas === true;
+      b.estiloAsiento = sala.estiloAsiento;
+    }
     if (niveles.length > 1 || bloquesFilas.some((p) => p.geometria)) {
       const fallo = primeraPiezaQueNoCabe(sala);
       if (fallo) sala.errorDeGeometria = fallo;
