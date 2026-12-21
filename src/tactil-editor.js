@@ -120,5 +120,5 @@ adaptarEditor();
 
 // El cambio de capa, los rotulos y la rotacion pueden cambiar la proporcion del plano.
 new ResizeObserver(() => {
-  if (editorCompacto() && salaActual && !punteros.size && !insercionDiseno) reencuadrar(true);
+  if (modo === 'editor' && salaActual && !punteros.size && !insercionDiseno) reencuadrar(true);
 }).observe(svg);

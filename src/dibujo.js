@@ -2,6 +2,73 @@
 // Render
 // ---------------------------------------------------------------------------
 const svg = document.getElementById('plano');
+const hojaEditor = document.getElementById('hoja-editor');
+const superficieHoja = document.getElementById('superficie-hoja');
+const rejillaHoja = document.getElementById('rejilla-hoja');
+const puntoHoja = document.getElementById('punto-hoja');
+const lineasHoja = document.getElementById('lineas-hoja');
+let escalaRejilla = 0;
+
+// La columna cero es el margen de los rotulos. El origen de la hoja y
+// el de cada repeticion coinciden con las celdas que acepta motivoNoCabe.
+function dibujarHoja() {
+  superficieHoja.setAttribute('x', PASO);
+  superficieHoja.setAttribute('y', 0);
+  superficieHoja.setAttribute('width', salaActual.ancho * PASO);
+  superficieHoja.setAttribute('height', salaActual.alto * PASO);
+  document.getElementById('tamano-hoja').textContent = salaActual.ancho + ' × ' + salaActual.alto + ' celdas';
+}
+
+// Una trama para toda la hoja. Al alejar, espaciar las referencias en
+// multiplos enteros de celda. Desplazar la vista no modifica el patron.
+function ajustarRejilla(escala) {
+  if (escala === escalaRejilla || escala <= 0) return;
+  escalaRejilla = escala;
+  const px = PASO * escala;
+  const salto = px >= 8 ? 1 : px >= 1.6 ? 5 : Math.ceil(8 / px / 10) * 10;
+  const lado = salto * PASO;
+  rejillaHoja.setAttribute('x', PASO);
+  rejillaHoja.setAttribute('width', lado);
+  rejillaHoja.setAttribute('height', lado);
+  const centro = (Math.floor(salto / 2) + .5) * PASO;
+  puntoHoja.setAttribute('cx', centro);
+  puntoHoja.setAttribute('cy', centro);
+  puntoHoja.setAttribute('r', 1.05 / escala);
+  lineasHoja.setAttribute('d', 'M0 0H' + lado + 'V' + lado + 'H0Z');
+  lineasHoja.setAttribute('stroke-width', 1 / escala);
+}
+
+// Las cotas se calculan para el encuadre completo. El texto ocupa siempre
+// los mismos pixeles y la cota derecha deja sitio a las letras de fila.
+function dibujarMedidasHoja(escala, derecha, margenPx) {
+  const separacion = Math.min(16, margenPx / 2);
+  function cota(id, n, x, y, giro) {
+    const grupo = document.getElementById(id);
+    const mitad = n * PASO * escala / 2;
+    grupo.setAttribute('display', mitad < 32 || margenPx < 16 ? 'none' : 'inline');
+    grupo.setAttribute('transform', `translate(${x} ${y}) rotate(${giro}) scale(${1 / escala})`);
+    grupo.querySelector('text').textContent = n;
+    grupo.querySelector('path').setAttribute('d', `M${-mitad} -4v8m0 -4H-19M19 0H${mitad}m0 -4v8`);
+  }
+  cota('cota-ancho', salaActual.ancho, (1 + salaActual.ancho / 2) * PASO, -separacion / escala, 0);
+  cota('cota-alto', salaActual.alto, derecha + separacion / escala, salaActual.alto * PASO / 2, -90);
+}
+
+function elegirCuadricula(tipo) {
+  hojaEditor.dataset.cuadriculaActiva = tipo;
+  puntoHoja.setAttribute('display', tipo === 'puntos' ? 'inline' : 'none');
+  lineasHoja.setAttribute('display', tipo === 'lineas' ? 'inline' : 'none');
+  for (const boton of document.querySelectorAll('[data-cuadricula]')) {
+    boton.setAttribute('aria-pressed', String(boton.dataset.cuadricula === tipo));
+  }
+}
+for (const boton of document.querySelectorAll('[data-cuadricula]')) {
+  boton.addEventListener('click', () => elegirCuadricula(boton.dataset.cuadricula));
+}
+elegirCuadricula('puntos');
+document.getElementById('mostrar-medidas').addEventListener('change', e => {
+  hojaEditor.classList.toggle('sin-medidas', !e.target.checked);
+});
 const capaMuebles = document.getElementById('muebles');
 const capaRealceZona = document.getElementById('realce-zona');
 const capaButacas = document.getElementById('butacas');
@@ -182,7 +249,7 @@ function dibujarMuebles() {
   // izquierdo de cada vertical que no empieza en la primera columna.
   for (const r of salaActual.regiones) {
     if (r.tipo === 'banda' && r.y > 0) {
-      const x1 = r.profundidad ? r.x * PASO : 0;
+      const x1 = r.x * PASO;
       const x2 = r.profundidad ? (r.x + r.ancho) * PASO : (salaActual.ancho + 1) * PASO;
       capaMuebles.appendChild(nodo('line', { class: 'limite-banda', x1, y1: r.y * PASO, x2, y2: r.y * PASO }));
     }
@@ -489,6 +556,7 @@ function cambiosDeButacas({ zonaEditada }) {
 
 function dibujarTodo(edicion = null) {
   if (eventoConectado) aplicarEventoAButacas();
+  if (modo === 'editor') dibujarHoja();
   indiceEditor = modo === 'editor' ? indexarEditor() : null;
   mesasPorId = new Map(mesas.map(m => [m.id, m]));
   lugaresPorGrupo = agruparLugaresPorGrupo(indiceEditor?.visibles || butacasVisibles());

@@ -4,9 +4,21 @@ Cambios notables del proyecto, del más reciente al más antiguo. El formato sig
 [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/). El proyecto aún no usa números de
 versión: cada entrada se identifica por fecha y pull request.
 
-## Sin publicar — Estilos de asiento por nivel
+## Sin publicar — Hoja y cuadrícula del editor
 
-Rama `claude/estilos-asientos`.
+Rama `claude/hoja-del-plano`.
+
+- El borde de la hoja delimita las celdas de cada nivel. El fondo exterior se distingue en
+  ambos temas. La cuadrícula de puntos o líneas sigue el zoom y el desplazamiento del plano.
+- Diseño del recinto muestra las dimensiones de la hoja y permite ocultar la cuadrícula o las
+  medidas. Los ajustes visuales no modifican el mapa ni aparecen en la compra o la simulación.
+- El encuadre reserva espacio para los rótulos y recupera el zoom relativo al volver a un piso
+  después de cambiar la orientación de la pantalla.
+
+## 2026-12-21 — PR #79: Estilos de asiento por nivel
+
+[PR #79](https://github.com/jonathancr29/selector-asientos/pull/79), fusionado en `main` con el
+commit `a248a30`.
 
 - Diseño del recinto ofrece **Clásico**, **Amplio** y **Moderno**, con muestras del icono
   y numeración independiente. El estilo se puede aplicar a todos los niveles en un paso.

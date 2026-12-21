@@ -222,6 +222,13 @@ comentarios `// ----`.
 
 ## Reglas que no se deben romper
 
+- **Hoja del editor.** La superficie va de la columna 1 a `salaActual.ancho` y de la fila 0
+  a `salaActual.alto - 1`. El margen de rótulos no es una celda útil. El patrón comparte
+  `PASO` y el `viewBox` con las piezas. Al espaciar referencias, mantén los puntos en centros
+  de celda y las líneas en bordes. La hoja no recibe eventos ni se muestra al comprar o simular.
+  La presentación es temporal. Al volver a un piso restaura el zoom relativo al encuadre
+  actual para que girar la pantalla no desplace los toques.
+
 - **Editor táctil.** Reutiliza los dos laterales y sus controles. Antes de enfocar
   un destino oculto abre su panel. La barra compacta conserva los modificadores de gesto
   fuera del mapa, la compra y el historial. En un pellizco cancela también el tirador,
@@ -901,9 +908,6 @@ Lo demás, sin prisa:
 - Desplazar el plano solo al arrastrar una mesa hasta el borde con zoom.
 - Decidir si una mesa con lugares ocupados se puede mover, acortar o eliminar (hoy sí, con aviso).
 - Más formas: escenario secundario, cabina de DJ, columna.
-- `calcularEncuadre` usa cuatro `Math.min(...lista)` sobre todas las butacas. Con 20.000 va bien
-  (~9 ms) pero un `spread` de esa longitud está a un factor tres del límite de argumentos del motor:
-  si algún día sube `BUTACAS_MAXIMAS`, hay que pasarlo a un solo recorrido.
 
 ## A dónde va esto
 
