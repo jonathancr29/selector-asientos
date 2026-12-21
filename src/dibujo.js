@@ -51,7 +51,9 @@ function dibujarMedidasHoja(escala, derecha, margenPx) {
     grupo.querySelector('path').setAttribute('d', `M${-mitad} -4v8m0 -4H-19M19 0H${mitad}m0 -4v8`);
   }
   cota('cota-ancho', salaActual.hoja.ancho, (1 + salaActual.hoja.ancho / 2) * PASO, -separacion / escala, 0);
-  cota('cota-alto', salaActual.hoja.alto, derecha + separacion / escala, salaActual.hoja.alto * PASO / 2, -90);
+  // Dejar libre el borde derecho para el tirador del ancho.
+  const lado = Math.min(26, margenPx - 7);
+  cota('cota-alto', salaActual.hoja.alto, derecha + lado / escala, salaActual.hoja.alto * PASO / 2, -90);
 }
 
 function elegirCuadricula(tipo) {

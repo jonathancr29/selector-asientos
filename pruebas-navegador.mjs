@@ -2053,6 +2053,98 @@ test('interfaz: guardado, recarga, importacion, grupo, teclado y accesibilidad',
     const proponerHoja = (ancho,alto) => protocolo.evaluar(`anchoHoja.value=${ancho}; altoHoja.value=${alto};
       altoHoja.dispatchEvent(new Event('input')); [botonAplicarHoja.disabled,controlZona('aviso-hoja').textContent]`);
 
+    // Coordenadas de pantalla de los agarres visibles, sin leer la logica del gesto.
+    const agarreHoja = (lado, dx=0, dy=0) => protocolo.evaluar(`(() => {
+      const g = document.querySelector('#tiradores-hoja [data-lado="${lado}"]');
+      const r = g.querySelector('rect:not(.toque-hoja)').getBoundingClientRect();
+      const x = r.left + r.width/2, y = r.top + r.height/2;
+      if (!r.width || !g.contains(document.elementFromPoint(x,y))) throw Error('No se puede agarrar ' + g.dataset.lado);
+      const paso = document.querySelector('.papel-hoja').getBoundingClientRect().width / salaActual.hoja.ancho;
+      return [{x,y},{x:x+${dx}*paso, y:y+${dy}*paso}];
+    })()`);
+    const arrastrarHoja = async (lado, dx, dy) => {
+      const [inicio, fin] = await agarreHoja(lado,dx,dy);
+      await ratonDiseno('mousePressed',inicio);
+      await ratonDiseno('mouseMoved',fin);
+      return fin;
+    };
+    const estadoHoja = () => protocolo.evaluar(`[fotoDelPlano().firma,[...piezasActivas],bandaActiva,
+      historiales[tipoActual].tieneCambios(),punteros.size,!!arrastreTirador,
+      lecturaHoja.hidden, getComputedStyle(propuestaHoja).display]`);
+
+    await t.test('tiradores de hoja: cada eje, esquina, vista previa, historial y tamano confirmado', async () => {
+      await iniciarDiseno();
+      for (const [lado,dx,dy,w,h] of [['ancho',3,2,33,20],['alto',-4,-2,33,18],['ambos',-6,4,27,22]]) {
+        const antes = await medidasHoja();
+        const firma = await protocolo.evaluar('fotoDelPlano().firma');
+        const fin = await arrastrarHoja(lado,dx,dy);
+        assert.deepEqual(await medidasHoja(),antes);
+        assert.equal(await protocolo.evaluar('fotoDelPlano().firma'),firma);
+        assert.deepEqual(await protocolo.evaluar(`[lecturaHoja.hidden,lecturaHoja.textContent,
+          propuestaHoja.lastElementChild.width.baseVal.value/PASO, propuestaHoja.lastElementChild.height.baseVal.value/PASO,
+          svg.classList.contains('recorte-invalido')]`),[false,w+' × '+h+' celdas',w,h,false]);
+        await ratonDiseno('mouseReleased',fin);
+        assert.deepEqual(await medidasHoja(),[w,h,w,h,[]]);
+        assert.deepEqual(await hojaEncuadrada(),Array(6).fill(true));
+        assert.deepEqual((await estadoHoja()).slice(-4),[0,false,true,'none']);
+      }
+      await protocolo.evaluar("controlZona('deshacer').click()");
+      assert.deepEqual(await medidasHoja(),[33,18,33,18,[]]);
+      await protocolo.evaluar("controlZona('rehacer').click()");
+      assert.deepEqual(await medidasHoja(),[27,22,27,22,[]]);
+    });
+
+    await t.test('tiradores de hoja: respetan las piezas y no consumen historial al rechazar o cancelar', async () => {
+      await iniciarDiseno();
+      await arrastrarDesde('agregar-butaca',26.5,17.5);
+      const antes = await estadoHoja();
+      const fin = await arrastrarHoja('ambos',-7,-6);
+      assert.equal(await protocolo.evaluar("svg.classList.contains('recorte-invalido')"),true);
+      assert.match(await protocolo.evaluar('lecturaHoja.textContent'),/26 × 18/);
+      await ratonDiseno('mouseReleased',fin);
+      assert.deepEqual(await estadoHoja(),antes);
+      for (const accion of ['clic','Escape','captura','desenfoque']) {
+        const p = await arrastrarHoja('ancho',accion==='clic'?0:2,0);
+        if (accion==='Escape') await protocolo.tecla('Escape','Escape',27);
+        if (accion==='captura') {
+          await protocolo.evaluar('svg.releasePointerCapture(arrastreTirador.pointerId)');
+          await ratonDiseno('mouseMoved',{x:p.x+4,y:p.y});
+        }
+        if (accion==='desenfoque') await protocolo.evaluar("window.dispatchEvent(new Event('blur'))");
+        await ratonDiseno('mouseReleased',p);
+        assert.deepEqual(await estadoHoja(),antes,accion);
+      }
+      await protocolo.evaluar("controlZona('deshacer').click()");
+      assert.deepEqual(await medidasHoja(),[30,20,30,20,[]]);
+    });
+
+    await t.test('tiradores de hoja: zoom, topes y visibilidad por capa, herramienta y modo', async () => {
+      await iniciarDiseno();
+      const visible = () => protocolo.evaluar("tiradoresHoja.getBoundingClientRect().width > 0");
+      await protocolo.evaluar("document.querySelector('[data-capa-diseno=tiradores]').click()");
+      assert.equal(await visible(),false);
+      await protocolo.evaluar("document.querySelector('[data-capa-diseno=tiradores]').click(); controlZona('lazo-diseno').click()");
+      assert.equal(await visible(),false);
+      await protocolo.evaluar("controlZona('seleccionar-diseno').click(); controlZona('modo-zonas').click()");
+      assert.equal(await visible(),false);
+      await protocolo.evaluar("controlZona('modo-diseno').click(); escalar(.7,{x:31*PASO,y:20*PASO})");
+      assert.equal(await visible(),true);
+      assert.ok(await protocolo.evaluar('vista.w < vistaInicial.w'));
+      const fin = await arrastrarHoja('ambos',-3,-4);
+      await ratonDiseno('mouseReleased',fin);
+      assert.deepEqual(await medidasHoja(),[27,16,27,16,[]]);
+      const minimo = await arrastrarHoja('ambos',-26,-15);
+      await ratonDiseno('mouseReleased',minimo);
+      assert.deepEqual(await medidasHoja(),[5,5,5,5,[]]);
+      await proponerHoja(290,260);
+      await protocolo.evaluar('botonAplicarHoja.click()');
+      const maximo = await arrastrarHoja('ambos',16,43);
+      await ratonDiseno('mouseReleased',maximo);
+      assert.deepEqual(await medidasHoja(),[300,300,300,300,[]]);
+      await protocolo.evaluar("controlZona('vista-editor').click()");
+      assert.equal(await visible(),false);
+    });
+
     await t.test('hoja: formatos, medidas personalizadas, minimo seguro y un paso por cambio', async () => {
       await iniciarDiseno();
       assert.equal(await protocolo.evaluar('formatoHoja.value'),'30x20');
@@ -2303,6 +2395,56 @@ test('interfaz: guardado, recarga, importacion, grupo, teclado y accesibilidad',
       await abrirEditor();
       await emularPantalla(ancho,alto);
     };
+    await t.test('tiradores de hoja tactiles: pellizco y cancelacion descartan la propuesta, soltar confirma', async () => {
+      await iniciarTactil();
+      await tocar('#modo-diseno');
+      await protocolo.evaluar("redibujar('mapa-en-blanco')");
+      const previo = await estadoHoja();
+      const [a,b] = await agarreHoja('ambos',-6,-3);
+      await deslizar(a,b,true);
+      assert.deepEqual(await estadoHoja(),previo);
+      await dedo('touchStart',a);
+      await dedo('touchMove',b);
+      assert.equal(await protocolo.evaluar('lecturaHoja.textContent'),'24 × 17 celdas');
+      const segundo = {x:b.x-100,y:b.y-40};
+      await dedo('touchStart',b,segundo);
+      await dedo('touchMove',b,{x:segundo.x-40,y:segundo.y});
+      await dedo('touchEnd');
+      assert.deepEqual(await estadoHoja(),previo);
+      await tocar('#ajustar-editor');
+      await deslizar(a,b);
+      assert.deepEqual(await medidasHoja(),[24,17,24,17,[]]);
+      assert.deepEqual(await hojaEncuadrada(),Array(6).fill(true));
+      await tocar('[data-gesto=mover]');
+      assert.equal(await protocolo.evaluar('tiradoresHoja.getBoundingClientRect().width'),0);
+    });
+
+    await t.test('tiradores de hoja: la esquina sigue accesible en horizontal y el cambio pertenece al nivel visible', async () => {
+      await iniciarTactil(568,320);
+      await tocar('#modo-diseno');
+      await protocolo.evaluar(`redibujar('mapa-en-blanco'); controlZona('nombre-nivel').value='Balcón';
+        controlZona('agregar-nivel').click(); reencuadrar()`);
+      const [a,b] = await agarreHoja('ambos',-9,-8);
+      await agarreHoja('alto');
+      assert.equal(await protocolo.evaluar(`(() => {
+        const r = tiradoresHoja.lastElementChild.querySelector('rect:not(.toque-hoja)').getBoundingClientRect();
+        return r.bottom <= svg.getBoundingClientRect().bottom;
+      })()`),true);
+      await deslizar(a,b);
+      assert.deepEqual(await medidasHoja(),[21,22,21,22,[]]);
+      await tocar('#pestana-n1');
+      assert.deepEqual(await medidasHoja(),[30,20,30,20,[]]);
+      const [inicio,fin] = await agarreHoja('ancho',-10,0);
+      await dedo('touchStart',inicio);
+      await dedo('touchMove',fin);
+      await protocolo.evaluar("controlZona('pestana-n2').click()");
+      await dedo('touchEnd');
+      assert.deepEqual(await medidasHoja(),[21,22,21,22,[]]);
+      assert.deepEqual((await estadoHoja()).slice(-4),[0,false,true,'none']);
+      await tocar('#pestana-n1');
+      assert.deepEqual(await medidasHoja(),[30,20,30,20,[]]);
+    });
+
     await t.test('hoja tactil: niveles, orientacion, trama adaptativa y encuadre', async () => {
       await iniciarTactil();
       await tocar('#modo-diseno');

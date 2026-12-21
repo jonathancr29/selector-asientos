@@ -60,7 +60,10 @@ controlZona('seleccionar-diseno').onclick = () => elegirModoDiseno(false);
 controlZona('lazo-diseno').onclick = () => elegirModoDiseno(!usandoLazo);
 controlZona('terminar-herramienta').onclick = () => elegirModoDiseno(false);
 for (const c of document.querySelectorAll('[data-capa-diseno]')) {
-  c.onchange = () => controlZona('app').classList.toggle('sin-' + c.dataset.capaDiseno, !c.checked);
+  c.onchange = () => {
+    if (c.dataset.capaDiseno === 'tiradores' && !c.checked && arrastreTirador) cancelarPunteros();
+    controlZona('app').classList.toggle('sin-' + c.dataset.capaDiseno, !c.checked);
+  };
 }
 
 const nombresHerramienta = { mesas: 'Seleccionar', bloquear: 'Bloquear', zona: 'Pincel de zona',
@@ -120,15 +123,103 @@ botonMinimoHoja.onclick = () => {
 };
 controlZona('dimensiones-hoja').onsubmit = e => {
   e.preventDefault();
-  if (!enDiseno()) return;
-  const ancho = anchoHoja.valueAsNumber, alto = altoHoja.valueAsNumber;
+  if (!enDiseno() || arrastreTirador) return;
+  aplicarTamanoHoja(anchoHoja.valueAsNumber, altoHoja.valueAsNumber);
+};
+
+function aplicarTamanoHoja(ancho, alto) {
   if (ancho === salaActual.hoja.ancho && alto === salaActual.hoja.alto) return;
   const nuevo = cambiarTamanoHoja(planoEditable(), salaActual, ancho, alto);
-  if (nuevo.motivo) { minimoDelFormulario = null; revisarHoja(); return; }
+  if (nuevo.motivo) {
+    minimoDelFormulario = null;
+    revisarHoja();
+    anunciar('No se cambió la hoja. ' + nuevo.motivo[0].toUpperCase() + nuevo.motivo.slice(1) + '.');
+    return;
+  }
   planos[tipoActual] = nuevo;
   regenerar('Hoja de ' + ancho + ' × ' + alto + ' celdas.', undefined, { movimiento: true });
   calcularEncuadre();
-};
+}
+
+// Los agarres se dibujan en pixeles de pantalla desde el borde exterior.
+// En hojas muy estrechas o bajas se separan del agarre de la esquina.
+const tiradoresHoja = controlZona('tiradores-hoja');
+const propuestaHoja = controlZona('propuesta-hoja');
+const lecturaHoja = controlZona('lectura-hoja');
+function colocarTiradoresHoja({ ancho, alto }, escala) {
+  if (!(escala > 0)) return;
+  const w = ancho * PASO * escala, h = alto * PASO * escala;
+  tiradoresHoja.setAttribute('transform', 'translate(' + PASO + ' 0) scale(' + 1 / escala + ')');
+  const [derecha, inferior, esquina] = tiradoresHoja.children;
+  // En horizontal puede faltar margen debajo del papel. En ese caso la
+  // esquina se agarra por la derecha, siempre fuera de las celdas.
+  const margen = (vista.y + vista.h - salaActual.hoja.alto * PASO) * escala;
+  const lateral = margen >= 0 && margen < 26 && (vista.x + vista.w - (salaActual.hoja.ancho + 1) * PASO) * escala >= 26;
+  const yEsquina = h - (lateral ? 28 : 0);
+  derecha.setAttribute('transform', 'translate(' + w + ' ' + Math.min(h / 2, yEsquina - 22) + ')');
+  inferior.setAttribute('transform', 'translate(' + Math.min(w / 2, w - 22) + ' ' + h + ')');
+  esquina.setAttribute('transform', 'translate(' + w + ' ' + yEsquina + ')');
+}
+
+function iniciarTiradorHoja(e, tirador) {
+  const escala = svg.getBoundingClientRect().width / vista.w;
+  arrastreTirador = { tipo: 'hoja', lado: tirador.dataset.lado, tirador, pointerId: e.pointerId,
+    x: e.clientX, y: e.clientY, escala, original: salaActual.hoja,
+    minimo: minimoDelFormulario ??= minimoHoja(planoEditable(), salaActual) };
+  svg.dataset.lado = tirador.dataset.lado;
+  tirador.classList.add('activo');
+  svg.classList.add('ajustando-hoja');
+  preverHoja(salaActual.hoja, arrastreTirador);
+}
+
+// Medir el desplazamiento desde el primer contacto evita que el ancho del
+// agarre o el zoom hagan saltar una celda al pulsar. La vista queda fija.
+function medidasDeHoja(e, gesto) {
+  const { original, lado, escala } = gesto;
+  const ajustar = (eje, delta) => {
+    const pasos = Math.sign(delta) * Math.round(Math.abs(delta) / (PASO * escala));
+    if ((lado !== eje && lado !== 'ambos') || !pasos) return original[eje];
+    return Math.max(LADO_MINIMO_HOJA, Math.min(LADO_MAXIMO_HOJA, original[eje] + pasos));
+  };
+  return { ancho: ajustar('ancho', e.clientX - gesto.x), alto: ajustar('alto', e.clientY - gesto.y) };
+}
+
+function preverHoja(medidas, gesto) {
+  const { ancho, alto } = medidas;
+  if (gesto.previa?.ancho === ancho && gesto.previa.alto === alto) return;
+  gesto.previa = medidas;
+  const motivo = motivoTamanoHoja(planoEditable(), gesto.minimo, ancho, alto);
+  svg.classList.toggle('recorte-invalido', Boolean(motivo));
+  // El relleno par-impar colorea solo la diferencia entre los dos contornos.
+  const marco = m => 'M' + PASO + ' 0h' + m.ancho * PASO + 'v' + m.alto * PASO + 'H' + PASO + 'Z';
+  const [diferencia, borde] = propuestaHoja.children;
+  diferencia.setAttribute('d', marco(gesto.original) + marco(medidas));
+  borde.setAttribute('x', PASO);
+  borde.setAttribute('width', ancho * PASO);
+  borde.setAttribute('height', alto * PASO);
+  colocarTiradoresHoja(medidas, gesto.escala);
+  lecturaHoja.textContent = ancho + ' × ' + alto + ' celdas' + (motivo ? ' · ' + motivo : '');
+  lecturaHoja.hidden = false;
+}
+
+function terminarTiradorHoja(gesto, aplicar, e) {
+  svg.classList.remove('ajustando-hoja', 'recorte-invalido');
+  delete svg.dataset.lado;
+  gesto.tirador.classList.remove('activo');
+  lecturaHoja.hidden = true;
+  colocarTiradoresHoja(salaActual.hoja, anchoVistaPx / vista.w);
+  if (!aplicar || !construyendo() || salaActual.hoja !== gesto.original) return;
+  const { ancho, alto } = medidasDeHoja(e, gesto);
+  aplicarTamanoHoja(ancho, alto);
+}
+
+// El SVG puede capturar el raton sin recibir el foco del teclado.
+document.addEventListener('keydown', e => {
+  if (e.key !== 'Escape' || arrastreTirador?.tipo !== 'hoja') return;
+  e.preventDefault();
+  cancelarPunteros();
+  anunciar('Cambio de tamaño cancelado.');
+}, true);
 
 function actualizarDiseno() {
   if (!construyendo()) {

@@ -61,6 +61,7 @@ function actualizarBarraTactil() {
   const prueba = probandoBoletos;
   const piezas = herramienta === 'mesas';
   const activo = editorCompacto() && !prueba;
+  svg.classList.toggle('ajusta-hoja', construyendo() && !prueba && !usandoLazo && (!activo || gestoTactil === 'elegir'));
   svg.classList.toggle('desplazando', activo && gestoTactil === 'mover');
   if (!editorCompacto()) return;
   botonHerramientas.hidden = prueba;

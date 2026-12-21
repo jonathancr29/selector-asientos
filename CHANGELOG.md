@@ -4,9 +4,20 @@ Cambios notables del proyecto, del más reciente al más antiguo. El formato sig
 [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/). El proyecto aún no usa números de
 versión: cada entrada se identifica por fecha y pull request.
 
-## Sin publicar — Dimensiones independientes de la hoja
+## Sin publicar — Tiradores de la hoja del plano
 
-Rama `claude/dimensiones-hoja`.
+Rama `claude/tiradores-hoja`.
+
+- En Diseño del recinto, los tres tiradores exteriores ajustan el ancho, el alto o ambos
+  con ratón o pantalla táctil. Se pueden ocultar desde Capas y ajuste.
+- El contorno provisional muestra las medidas y señala en rojo los recortes que afectarían
+  al contenido. Soltar confirma el cambio en un paso. Esc o un segundo dedo lo cancelan.
+- Se conservan el formato 9, el tamaño por nivel y las reglas del formulario.
+
+## 2026-12-21 — PR #81: Dimensiones independientes de la hoja
+
+[PR #81](https://github.com/jonathancr29/selector-asientos/pull/81), fusionado en `main` con el
+commit `31ee44c`.
 
 - Cada nivel admite cuatro tamaños predefinidos o medidas enteras de 5 a 300 celdas por lado.
   Los mapas en blanco nuevos comienzan en 30 × 20. Ampliar deja espacio libre para piezas.

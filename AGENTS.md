@@ -232,6 +232,12 @@ comentarios `// ----`.
   de celda y las líneas en bordes. La hoja no recibe eventos ni se muestra al comprar o simular.
   La presentación es temporal. Al volver a un piso restaura el zoom relativo al encuadre
   actual para que girar la pantalla no desplace los toques.
+- **Tiradores de hoja.** Usa `arrastreTirador` con tipo `hoja` y deja las tres áreas de
+  toque fuera del papel, a escala de pantalla. Calcula el desplazamiento en celdas desde
+  el contacto inicial. La propuesta solo cambia el contorno, los agarres y el aviso.
+  Al soltar vuelve a validar con `aplicarTamanoHoja`, igual que el formulario. Esc, un
+  segundo dedo, la pérdida de captura y el cambio de nivel descartan la propuesta. Un
+  reencuadre diferido de la ventana anterior no debe cancelar un gesto nuevo (pasó).
 
 - **Editor táctil.** Reutiliza los dos laterales y sus controles. Antes de enfocar
   un destino oculto abre su panel. La barra compacta conserva los modificadores de gesto
@@ -859,6 +865,8 @@ con los guiones locales, fuera de CI.
      (alto y ancho a la vez), y el borde entre verticales; que el fantasma se tope en los límites, que
      Esc cancele, que un clic seco seleccione la banda, que no haya tiradores en Previsualizar ni con
      las herramientas de butacas, y que un cambio que deja una mesa sin caber se revierta con su aviso.
+     En la hoja, probar cada eje y la esquina con zoom, los topes, el recorte inválido y
+     la cancelación. Verificar que deshacer restaura ambas medidas en un paso.
    - **Por área:** con *Asignar zona* y con *Bloquear butacas*, arrastrar un rectángulo y aplicarlo,
      Alt para deshacerlo, Mayús+flechas y Enter con el teclado, Esc para cancelar, el conteo mientras
      se arrastra, que las ocupadas no cambien y se avisen, y que el plano siga moviéndose con la barra

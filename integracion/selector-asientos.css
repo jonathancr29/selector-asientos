@@ -774,7 +774,27 @@ dialog.interfaz-zonas form > .campos-diseno { display: grid; grid-template-colum
 #menu-diseno button { border: none; justify-content: flex-start; }
 .editando:not(.en-zonas).sin-limites :is(.limite-banda,.limite-vertical),
 .editando:not(.en-zonas).sin-rotulos :is(#subtitulos,#muebles .rotulo),
-.editando:not(.en-zonas).sin-tiradores #tiradores { display: none; }
+.editando:not(.en-zonas).sin-tiradores #tiradores, .sin-tiradores #tiradores-hoja,
+#plano:not(.ajusta-hoja) #tiradores-hoja, #plano:not(.ajustando-hoja) #propuesta-hoja,
+#plano.ajustando-hoja :is(#medidas-hoja,#tiradores) { display: none; }
+#tiradores-hoja { fill: var(--realce); stroke: var(--fondo-plano); stroke-width: 2; }
+#tiradores-hoja .toque-hoja { fill: transparent; stroke: none; }
+#tiradores-hoja path { stroke-linecap: round; fill: none; }
+#tiradores-hoja [data-lado=ancho], #plano.ajustando-hoja[data-lado=ancho] { cursor: ew-resize; }
+#tiradores-hoja [data-lado=alto], #plano.ajustando-hoja[data-lado=alto] { cursor: ns-resize; }
+#tiradores-hoja [data-lado=ambos], #plano.ajustando-hoja[data-lado=ambos] { cursor: nwse-resize; }
+#tiradores-hoja g:hover rect:not(.toque-hoja), #tiradores-hoja .activo rect:not(.toque-hoja) {
+  stroke: var(--texto); stroke-width: 2.5; }
+#propuesta-hoja, #lectura-hoja { color: var(--realce); }
+#plano.recorte-invalido :is(#propuesta-hoja,#tiradores-hoja), #plano.recorte-invalido + #lectura-hoja {
+  color: var(--rojo); }
+#plano.recorte-invalido #tiradores-hoja { fill: currentColor; }
+#propuesta-hoja path { fill: currentColor; opacity: .17; }
+#propuesta-hoja rect { stroke: currentColor; stroke-width: 2; stroke-dasharray: 7 4; }
+#lectura-hoja { position: absolute; top: 8px; left: 50%; transform: translateX(-50%); width: max-content;
+  max-width: 90%; box-sizing: border-box; pointer-events: none; padding: 7px 12px; border-radius: 9px;
+  background: var(--fondo-panel); border: 1px solid currentColor; text-align: center; font-size: 13px;
+  font-weight: 600; font-variant-numeric: tabular-nums; box-shadow: 0 2px 8px #0002; }
 .guias-diseno, .lazo-diseno { pointer-events: none; stroke: var(--realce); stroke-width: .45; stroke-dasharray: 2 1; }
 .lazo-diseno { fill: var(--acento); fill-opacity: .15; }
 @media (max-width: 1100px) {

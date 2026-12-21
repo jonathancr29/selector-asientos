@@ -841,6 +841,7 @@ document.getElementById('boton-detalle').addEventListener('click', () => {
 
 let esperaDeTamano = null;
 addEventListener('resize', () => {
+  if (arrastreTirador?.tipo === 'hoja') cancelarPunteros();
   clearTimeout(esperaDeTamano);
   esperaDeTamano = setTimeout(() => reencuadrar(true), 120);
 });
@@ -854,6 +855,7 @@ function aplicarVista() {
   svg.setAttribute('viewBox', [vista.x, vista.y, vista.w, vista.h].join(' '));
   if (modo === 'editor' && !probandoBoletos) {
     ajustarRejilla(anchoVistaPx / vista.w);
+    if (arrastreTirador?.tipo !== 'hoja') colocarTiradoresHoja(salaActual.hoja, anchoVistaPx / vista.w);
     hojaEditor.classList.toggle('ampliada', vista.w < vistaInicial.w - 1e-7);
   }
   document.getElementById('escala-editor').textContent = Math.round(100 * vistaInicial.w / vista.w) + '%';
@@ -892,6 +894,7 @@ function enUnidades(evento) {
 }
 
 svg.addEventListener('wheel', (e) => {
+  if (arrastreTirador?.tipo === 'hoja') { e.preventDefault(); return; }
   // Proporcional al delta, no un paso fijo por evento: una muesca de rueda
   // (~100 px) da x1.15, y un trackpad, que manda muchos deltas pequenos, avanza
   // suave. El pellizco de trackpad llega como wheel con ctrlKey y deltas cortos.
@@ -947,6 +950,11 @@ svg.addEventListener('pointerdown', (e) => {
     const tirador = !soloMover && !usandoLazo && !suma && modo === 'editor' && !conButacas() && e.target.closest('[data-tirador]');
     if (tirador) {
       const { tirador: tipo, banda, vertical } = tirador.dataset;
+      if (tipo === 'hoja') {
+        e.preventDefault();
+        iniciarTiradorHoja(e, tirador);
+        return;
+      }
       arrastreTirador = { tipo, banda: banda || null, vertical: vertical || null, pointerId: e.pointerId };
       dibujarFantasma({});
       return;
@@ -999,7 +1007,9 @@ svg.addEventListener('pointermove', (e) => {
   const antes = centroDePunteros();
   punteros.set(e.pointerId, { x: e.clientX, y: e.clientY });
   if (arrastreTirador) {
-    if (e.pointerId === arrastreTirador.pointerId) dibujarFantasma(medidasDeTirador(e));
+    if (e.pointerId !== arrastreTirador.pointerId) return;
+    if (arrastreTirador.tipo === 'hoja') preverHoja(medidasDeHoja(e, arrastreTirador), arrastreTirador);
+    else dibujarFantasma(medidasDeTirador(e));
     return;
   }
   if (arrastreMesa) {
