@@ -873,6 +873,11 @@ svg.addEventListener('wheel', (e) => {
 // con dos se arrastra y se pellizca a la vez.
 const punteros = new Map();
 let arrastre = null;
+function cancelarPunteros() {
+  for (const pointerId of [...punteros.keys()]) soltarPuntero({ pointerId }, true);
+  if (insercionDiseno) terminarInsercion();
+}
+window.addEventListener('blur', cancelarPunteros);
 // Con la barra espaciadora pulsada, el arrastre siempre mueve el plano: es la salida
 // para desplazarse mientras una herramienta de butacas se queda con el arrastre.
 let espacioPulsado = false;
@@ -894,8 +899,11 @@ function centroDePunteros() {
 svg.addEventListener('pointerdown', (e) => {
   // El boton central siempre mueve el plano, tambien mientras se pinta por area.
   if (e.button !== 0 && e.button !== 1) return;   // el derecho no elige butaca
-  const soloMover = e.button === 1 || espacioPulsado;
-  if (e.button === 1) e.preventDefault();
+  const tactil = e.pointerType === 'touch' && modo === 'editor';
+  const gesto = editorCompacto() && !probandoBoletos ? gestoTactil : 'elegir';
+  const soloMover = e.button === 1 || espacioPulsado || gesto === 'mover';
+  const suma = e.ctrlKey || e.metaKey || gesto === 'sumar';
+  if (e.button === 1 || tactil || gesto !== 'elegir') e.preventDefault();
   punteros.set(e.pointerId, { x: e.clientX, y: e.clientY });
   svg.setPointerCapture(e.pointerId);
   if (punteros.size === 1) {
@@ -903,7 +911,7 @@ svg.addEventListener('pointerdown', (e) => {
     if (arrastreMesa) terminarArrastreMesa(false);   // nunca dos arrastres de mesa a la vez
     // Un tirador se lleva el gesto: ni mueve el plano ni selecciona nada hasta soltar.
     if (usandoLazo && !soloMover) e.preventDefault();
-    const tirador = !soloMover && !usandoLazo && modo === 'editor' && !conButacas() && e.target.closest('[data-tirador]');
+    const tirador = !soloMover && !usandoLazo && !suma && modo === 'editor' && !conButacas() && e.target.closest('[data-tirador]');
     if (tirador) {
       const { tirador: tipo, banda, vertical } = tirador.dataset;
       arrastreTirador = { tipo, banda: banda || null, vertical: vertical || null, pointerId: e.pointerId };
@@ -912,6 +920,11 @@ svg.addEventListener('pointerdown', (e) => {
     }
     const pieza = !soloMover && !usandoLazo && modo === 'editor' && e.target.closest('.pieza');
     if (pieza) {
+      // Esperar al movimiento o a soltar. El primer dedo de un pellizco no selecciona.
+      if (tactil || gesto === 'sumar') {
+        arrastre = { pieza, inicio: e, x: e.clientX, y: e.clientY, movido: 0, suma, gesto, tactil };
+        return;
+      }
       // Ctrl (o Cmd) mete o saca la pieza de la selección en vez de arrastrarla.
       if (e.ctrlKey || e.metaKey) {
         alternarPiezaActiva(pieza.dataset.pieza);
@@ -921,15 +934,15 @@ svg.addEventListener('pointerdown', (e) => {
       return;
     }
     arrastre = {
-      x: e.clientX, y: e.clientY, movido: 0,
+      x: e.clientX, y: e.clientY, movido: 0, tactil, gesto, soloMover,
       // Con la herramienta de zona o de bloqueo, arrastrar dibuja un rectangulo en vez
       // de mover el plano; Alt lo deshace (zona de siempre, o desbloquear).
       area: modo === 'editor' && !probandoBoletos && ['zona', 'bloquear', 'seleccion'].includes(herramienta) && !soloMover
-        ? { desde: celdaBajo(e), alt: e.altKey, suma: e.ctrlKey || e.metaKey } : null,
+        ? { desde: celdaBajo(e), alt: e.altKey || gesto === 'restar', suma } : null,
       // Colocando piezas, arrastrar el fondo las selecciona; con Ctrl, se suman a las
       // que ya estaban.
       marco: modo === 'editor' && !conButacas() && !soloMover
-        ? { desde: celdaBajo(e), suma: e.ctrlKey || e.metaKey, puntos: usandoLazo ? [puntoLazo(e)] : null } : null,
+        ? { desde: celdaBajo(e), suma, puntos: usandoLazo ? [puntoLazo(e)] : null } : null,
       // La butaca se anota AQUI, no en pointerup: setPointerCapture retargetea al
       // <svg> todos los eventos de puntero siguientes, asi que al soltar el boton
       // e.target ya es el <svg> y closest('.butaca') devuelve null.
@@ -942,16 +955,16 @@ svg.addEventListener('pointerdown', (e) => {
     // Un segundo dedo convierte el toque en gesto de plano: si se movia una
     // mesa, se cancela y el pellizco sigue normal.
     if (arrastreMesa) terminarArrastreMesa(false);
-    if (arrastre && arrastre.area) {
-      arrastre.area = null;
-      dibujarArea(null);
-    }
-    if (arrastre?.marco) { arrastre.marco = null; dibujarArea(null); }
-    if (arrastre) arrastre.movido = Infinity;
-    else arrastre = { x: e.clientX, y: e.clientY, movido: Infinity, butaca: null };
+    if (arrastreTirador) terminarArrastreTirador(false);
+    if (arrastre?.area || arrastre?.marco) dibujarArea(null);
+    arrastre = { x: e.clientX, y: e.clientY, movido: Infinity, soloMover: true };
   }
 });
 svg.addEventListener('pointermove', (e) => {
+  if (!punteros.has(e.pointerId)) return;
+  // Tambien durante una edicion: el segundo dedo necesita la posicion vigente.
+  const antes = centroDePunteros();
+  punteros.set(e.pointerId, { x: e.clientX, y: e.clientY });
   if (arrastreTirador) {
     if (e.pointerId === arrastreTirador.pointerId) dibujarFantasma(medidasDeTirador(e));
     return;
@@ -960,16 +973,27 @@ svg.addEventListener('pointermove', (e) => {
     if (e.pointerId === arrastreMesa.pointerId) moverSombra(e);
     return;
   }
-  if (!arrastre || !punteros.has(e.pointerId)) return;
+  if (!arrastre) return;
   // Incremental: se compara el centro antes y despues de ESTE movimiento. Asi
   // poner o levantar un dedo no hace saltar el plano.
-  const antes = centroDePunteros();
-  punteros.set(e.pointerId, { x: e.clientX, y: e.clientY });
   const despues = centroDePunteros();
 
   if (punteros.size === 1) {
+    if (arrastre.tactil && !arrastre.movido && Math.hypot(e.clientX - arrastre.x, e.clientY - arrastre.y) < 8) return;
     arrastre.movido = Math.max(arrastre.movido,
       Math.abs(e.clientX - arrastre.x) + Math.abs(e.clientY - arrastre.y));
+  }
+  if (arrastre.pieza) {
+    if (arrastre.suma) return;
+    const { pieza, inicio } = arrastre;
+    arrastre = null;
+    const seleccionPrevia = [...piezasActivas];
+    arrastreMesa = iniciarArrastreMesa(pieza, inicio);
+    if (arrastreMesa) {
+      arrastreMesa.seleccionPrevia = seleccionPrevia;
+      moverSombra(e);
+    }
+    return;
   }
   if (arrastre.movido > 4) svg.classList.add('arrastrando');
   if (arrastre.area) {
@@ -988,10 +1012,10 @@ svg.addEventListener('pointermove', (e) => {
   const caja = svg.getBoundingClientRect();
   vista.x -= ((despues.x - antes.x) / caja.width) * vista.w;
   vista.y -= ((despues.y - antes.y) / caja.height) * vista.h;
+  // Limitar despues de escalar: al empezar desde el encuadre completo, limitar
+  // antes anularia el desplazamiento del centro entre ambos dedos.
+  if (antes.d && despues.d && escalar(antes.d / despues.d, enUnidades({ clientX: despues.x, clientY: despues.y }))) return;
   aplicarVista();
-  if (antes.d && despues.d) {
-    escalar(antes.d / despues.d, enUnidades({ clientX: despues.x, clientY: despues.y }));
-  }
 });
 function soltarPuntero(e, cancelado) {
   if (!punteros.delete(e.pointerId)) return;
@@ -1022,14 +1046,22 @@ function soltarPuntero(e, cancelado) {
     return;
   }
   // Un arrastre no debe contar como clic sobre la butaca que quedo debajo.
-  if (!cancelado && arrastre && arrastre.movido <= 4) {
+  if (!cancelado && arrastre && !arrastre.soloMover && arrastre.movido <= 4) {
     // En el editor, un clic en el fondo selecciona la banda de debajo (y otro clic,
     // la que la contiene); con la herramienta de bloqueo, el clic en una butaca la
     // bloquea o desbloquea.
-    if (modo === 'editor' && !conButacas()) seleccionarBandaEnPlano(arrastre.celda);
-    else if (arrastre.tablero && herramienta === 'seleccion') {
+    if (arrastre.pieza) {
+      const id = arrastre.pieza.dataset.pieza;
+      if (arrastre.gesto === 'sumar') marcarActivas([...new Set([...piezasActivas, id])]);
+      else if (arrastre.suma) alternarPiezaActiva(id);
+      else marcarActiva(id);
+    } else if (modo === 'editor' && !conButacas()) {
+      if (arrastre.gesto !== 'sumar') seleccionarBandaEnPlano(arrastre.celda);
+    } else if (arrastre.tablero && herramienta === 'seleccion') {
       const grupo = lugaresPorGrupo.get(arrastre.tablero.dataset.pieza);
-      if (grupo) seleccionarLugares(grupo, e.ctrlKey || e.metaKey, e.altKey);
+      if (grupo) seleccionarLugares(grupo, arrastre.area?.suma, arrastre.area?.alt);
+    } else if (arrastre.butaca && herramienta === 'seleccion' && ['sumar', 'restar'].includes(arrastre.gesto)) {
+      seleccionarLugares([porNodo(arrastre.butaca)], true, arrastre.gesto === 'restar');
     } else if (arrastre.tablero && !arrastre.butaca) alternarMesaPorTablero(arrastre.tablero.dataset.pieza);
     else alternar(arrastre.butaca, e);
   }
@@ -1058,6 +1090,9 @@ svg.addEventListener('dblclick', (e) => {
   mostrarBandaDiseno(true);
 });
 svg.addEventListener('pointercancel', (e) => soltarPuntero(e, true));
+svg.addEventListener('lostpointercapture', e => {
+  if (e.target === svg) soltarPuntero(e, true);
+});
 
 document.getElementById('acercar').addEventListener('click', () => escalar(1 / 1.3));
 document.getElementById('alejar').addEventListener('click', () => escalar(1.3));

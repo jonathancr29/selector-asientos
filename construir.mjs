@@ -20,6 +20,7 @@ const partes = [
   ['{{COMERCIO_EDITOR}}', 'src/comercio-editor.js'],
   ['{{VISTAS_EDITOR}}', 'src/vistas-editor.js'],
   ['{{DISENO_EDITOR}}', 'src/diseno-editor.js'],
+  ['{{TACTIL_EDITOR}}', 'src/tactil-editor.js'],
   ['{{PERSISTENCIA}}', 'src/persistencia.js'],
   ['{{CONECTOR}}', 'src/conector.js'],
 ];

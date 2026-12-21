@@ -6342,6 +6342,11 @@ svg.addEventListener('wheel', (e) => {
 // con dos se arrastra y se pellizca a la vez.
 const punteros = new Map();
 let arrastre = null;
+function cancelarPunteros() {
+  for (const pointerId of [...punteros.keys()]) soltarPuntero({ pointerId }, true);
+  if (insercionDiseno) terminarInsercion();
+}
+window.addEventListener('blur', cancelarPunteros);
 // Con la barra espaciadora pulsada, el arrastre siempre mueve el plano: es la salida
 // para desplazarse mientras una herramienta de butacas se queda con el arrastre.
 let espacioPulsado = false;
@@ -6363,8 +6368,11 @@ function centroDePunteros() {
 svg.addEventListener('pointerdown', (e) => {
   // El boton central siempre mueve el plano, tambien mientras se pinta por area.
   if (e.button !== 0 && e.button !== 1) return;   // el derecho no elige butaca
-  const soloMover = e.button === 1 || espacioPulsado;
-  if (e.button === 1) e.preventDefault();
+  const tactil = e.pointerType === 'touch' && modo === 'editor';
+  const gesto = editorCompacto() && !probandoBoletos ? gestoTactil : 'elegir';
+  const soloMover = e.button === 1 || espacioPulsado || gesto === 'mover';
+  const suma = e.ctrlKey || e.metaKey || gesto === 'sumar';
+  if (e.button === 1 || tactil || gesto !== 'elegir') e.preventDefault();
   punteros.set(e.pointerId, { x: e.clientX, y: e.clientY });
   svg.setPointerCapture(e.pointerId);
   if (punteros.size === 1) {
@@ -6372,7 +6380,7 @@ svg.addEventListener('pointerdown', (e) => {
     if (arrastreMesa) terminarArrastreMesa(false);   // nunca dos arrastres de mesa a la vez
     // Un tirador se lleva el gesto: ni mueve el plano ni selecciona nada hasta soltar.
     if (usandoLazo && !soloMover) e.preventDefault();
-    const tirador = !soloMover && !usandoLazo && modo === 'editor' && !conButacas() && e.target.closest('[data-tirador]');
+    const tirador = !soloMover && !usandoLazo && !suma && modo === 'editor' && !conButacas() && e.target.closest('[data-tirador]');
     if (tirador) {
       const { tirador: tipo, banda, vertical } = tirador.dataset;
       arrastreTirador = { tipo, banda: banda || null, vertical: vertical || null, pointerId: e.pointerId };
@@ -6381,6 +6389,11 @@ svg.addEventListener('pointerdown', (e) => {
     }
     const pieza = !soloMover && !usandoLazo && modo === 'editor' && e.target.closest('.pieza');
     if (pieza) {
+      // Esperar al movimiento o a soltar. El primer dedo de un pellizco no selecciona.
+      if (tactil || gesto === 'sumar') {
+        arrastre = { pieza, inicio: e, x: e.clientX, y: e.clientY, movido: 0, suma, gesto, tactil };
+        return;
+      }
       // Ctrl (o Cmd) mete o saca la pieza de la selección en vez de arrastrarla.
       if (e.ctrlKey || e.metaKey) {
         alternarPiezaActiva(pieza.dataset.pieza);
@@ -6390,15 +6403,15 @@ svg.addEventListener('pointerdown', (e) => {
       return;
     }
     arrastre = {
-      x: e.clientX, y: e.clientY, movido: 0,
+      x: e.clientX, y: e.clientY, movido: 0, tactil, gesto, soloMover,
       // Con la herramienta de zona o de bloqueo, arrastrar dibuja un rectangulo en vez
       // de mover el plano; Alt lo deshace (zona de siempre, o desbloquear).
       area: modo === 'editor' && !probandoBoletos && ['zona', 'bloquear', 'seleccion'].includes(herramienta) && !soloMover
-        ? { desde: celdaBajo(e), alt: e.altKey, suma: e.ctrlKey || e.metaKey } : null,
+        ? { desde: celdaBajo(e), alt: e.altKey || gesto === 'restar', suma } : null,
       // Colocando piezas, arrastrar el fondo las selecciona; con Ctrl, se suman a las
       // que ya estaban.
       marco: modo === 'editor' && !conButacas() && !soloMover
-        ? { desde: celdaBajo(e), suma: e.ctrlKey || e.metaKey, puntos: usandoLazo ? [puntoLazo(e)] : null } : null,
+        ? { desde: celdaBajo(e), suma, puntos: usandoLazo ? [puntoLazo(e)] : null } : null,
       // La butaca se anota AQUI, no en pointerup: setPointerCapture retargetea al
       // <svg> todos los eventos de puntero siguientes, asi que al soltar el boton
       // e.target ya es el <svg> y closest('.butaca') devuelve null.
@@ -6411,16 +6424,16 @@ svg.addEventListener('pointerdown', (e) => {
     // Un segundo dedo convierte el toque en gesto de plano: si se movia una
     // mesa, se cancela y el pellizco sigue normal.
     if (arrastreMesa) terminarArrastreMesa(false);
-    if (arrastre && arrastre.area) {
-      arrastre.area = null;
-      dibujarArea(null);
-    }
-    if (arrastre?.marco) { arrastre.marco = null; dibujarArea(null); }
-    if (arrastre) arrastre.movido = Infinity;
-    else arrastre = { x: e.clientX, y: e.clientY, movido: Infinity, butaca: null };
+    if (arrastreTirador) terminarArrastreTirador(false);
+    if (arrastre?.area || arrastre?.marco) dibujarArea(null);
+    arrastre = { x: e.clientX, y: e.clientY, movido: Infinity, soloMover: true };
   }
 });
 svg.addEventListener('pointermove', (e) => {
+  if (!punteros.has(e.pointerId)) return;
+  // Tambien durante una edicion: el segundo dedo necesita la posicion vigente.
+  const antes = centroDePunteros();
+  punteros.set(e.pointerId, { x: e.clientX, y: e.clientY });
   if (arrastreTirador) {
     if (e.pointerId === arrastreTirador.pointerId) dibujarFantasma(medidasDeTirador(e));
     return;
@@ -6429,16 +6442,27 @@ svg.addEventListener('pointermove', (e) => {
     if (e.pointerId === arrastreMesa.pointerId) moverSombra(e);
     return;
   }
-  if (!arrastre || !punteros.has(e.pointerId)) return;
+  if (!arrastre) return;
   // Incremental: se compara el centro antes y despues de ESTE movimiento. Asi
   // poner o levantar un dedo no hace saltar el plano.
-  const antes = centroDePunteros();
-  punteros.set(e.pointerId, { x: e.clientX, y: e.clientY });
   const despues = centroDePunteros();
 
   if (punteros.size === 1) {
+    if (arrastre.tactil && !arrastre.movido && Math.hypot(e.clientX - arrastre.x, e.clientY - arrastre.y) < 8) return;
     arrastre.movido = Math.max(arrastre.movido,
       Math.abs(e.clientX - arrastre.x) + Math.abs(e.clientY - arrastre.y));
+  }
+  if (arrastre.pieza) {
+    if (arrastre.suma) return;
+    const { pieza, inicio } = arrastre;
+    arrastre = null;
+    const seleccionPrevia = [...piezasActivas];
+    arrastreMesa = iniciarArrastreMesa(pieza, inicio);
+    if (arrastreMesa) {
+      arrastreMesa.seleccionPrevia = seleccionPrevia;
+      moverSombra(e);
+    }
+    return;
   }
   if (arrastre.movido > 4) svg.classList.add('arrastrando');
   if (arrastre.area) {
@@ -6457,10 +6481,10 @@ svg.addEventListener('pointermove', (e) => {
   const caja = svg.getBoundingClientRect();
   vista.x -= ((despues.x - antes.x) / caja.width) * vista.w;
   vista.y -= ((despues.y - antes.y) / caja.height) * vista.h;
+  // Limitar despues de escalar: al empezar desde el encuadre completo, limitar
+  // antes anularia el desplazamiento del centro entre ambos dedos.
+  if (antes.d && despues.d && escalar(antes.d / despues.d, enUnidades({ clientX: despues.x, clientY: despues.y }))) return;
   aplicarVista();
-  if (antes.d && despues.d) {
-    escalar(antes.d / despues.d, enUnidades({ clientX: despues.x, clientY: despues.y }));
-  }
 });
 function soltarPuntero(e, cancelado) {
   if (!punteros.delete(e.pointerId)) return;
@@ -6491,14 +6515,22 @@ function soltarPuntero(e, cancelado) {
     return;
   }
   // Un arrastre no debe contar como clic sobre la butaca que quedo debajo.
-  if (!cancelado && arrastre && arrastre.movido <= 4) {
+  if (!cancelado && arrastre && !arrastre.soloMover && arrastre.movido <= 4) {
     // En el editor, un clic en el fondo selecciona la banda de debajo (y otro clic,
     // la que la contiene); con la herramienta de bloqueo, el clic en una butaca la
     // bloquea o desbloquea.
-    if (modo === 'editor' && !conButacas()) seleccionarBandaEnPlano(arrastre.celda);
-    else if (arrastre.tablero && herramienta === 'seleccion') {
+    if (arrastre.pieza) {
+      const id = arrastre.pieza.dataset.pieza;
+      if (arrastre.gesto === 'sumar') marcarActivas([...new Set([...piezasActivas, id])]);
+      else if (arrastre.suma) alternarPiezaActiva(id);
+      else marcarActiva(id);
+    } else if (modo === 'editor' && !conButacas()) {
+      if (arrastre.gesto !== 'sumar') seleccionarBandaEnPlano(arrastre.celda);
+    } else if (arrastre.tablero && herramienta === 'seleccion') {
       const grupo = lugaresPorGrupo.get(arrastre.tablero.dataset.pieza);
-      if (grupo) seleccionarLugares(grupo, e.ctrlKey || e.metaKey, e.altKey);
+      if (grupo) seleccionarLugares(grupo, arrastre.area?.suma, arrastre.area?.alt);
+    } else if (arrastre.butaca && herramienta === 'seleccion' && ['sumar', 'restar'].includes(arrastre.gesto)) {
+      seleccionarLugares([porNodo(arrastre.butaca)], true, arrastre.gesto === 'restar');
     } else if (arrastre.tablero && !arrastre.butaca) alternarMesaPorTablero(arrastre.tablero.dataset.pieza);
     else alternar(arrastre.butaca, e);
   }
@@ -6527,6 +6559,9 @@ svg.addEventListener('dblclick', (e) => {
   mostrarBandaDiseno(true);
 });
 svg.addEventListener('pointercancel', (e) => soltarPuntero(e, true));
+svg.addEventListener('lostpointercapture', e => {
+  if (e.target === svg) soltarPuntero(e, true);
+});
 
 document.getElementById('acercar').addEventListener('click', () => escalar(1 / 1.3));
 document.getElementById('alejar').addEventListener('click', () => escalar(1.3));
@@ -6918,6 +6953,7 @@ function actualizarControles() {
     nombre.placeholder = varias ? 'El nombre es de cada pieza' : 'Ej.: Lateral izquierdo';
   }
   actualizarDiseno();
+  actualizarBarraTactil();
 }
 
 // Atenua la mesa original (tablero, rotulo y lugares) mientras se arrastra.
@@ -6986,6 +7022,7 @@ function terminarArrastreMesa(confirmar) {
   sombra.classList.add('oculta');
   svg.classList.remove('moviendo-mesa');
   levantar(null, false);
+  if (!confirmar && a.seleccionPrevia) marcarActivas(a.seleccionPrevia);
   // Un clic seco (sin arrastrar) en una pieza del grupo deja seleccionada solo esa: es
   // la forma de salir de la selección múltiple sin tener que ir al fondo.
   if (confirmar && !a.destino && a.grupo.length > 1) {
@@ -7064,6 +7101,7 @@ function restaurarEdicion(accion) {
   const historial = historiales[tipoActual];
   const estado = historial && historial[accion]();
   if (!estado) return;
+  cancelarPunteros();
   reiniciarLugares();
   if (estado.plano === null) delete planos[tipoActual];
   else planos[tipoActual] = conciliarIdentidadAlRestaurar(actual, JSON.parse(estado.plano));
@@ -7340,6 +7378,7 @@ const columnaYFila = (sitio) => 'columna ' + sitio.x + ', fila ' + sitio.y;
 // Lleva a la vista la pieza recien agregada. Va despues de regenerar, que es cuando la
 // pieza existe con su huella calculada.
 function mostrarPiezaNueva(id) {
+  cerrarPanelTactil();
   const p = piezaPorId(id);
   if (p) asegurarVisible({ x: p.x, y: p.y, w: p.geo.ancho, h: p.geo.alto });
 }
@@ -7661,7 +7700,7 @@ function cambiarModo(nuevo) {
     anunciar('Esta revisión está publicada. Crea una nueva revisión en borrador para editar.'); return;
   }
   if (nuevo === modo) return;
-  if (arrastreMesa) terminarArrastreMesa(false);
+  reiniciarGestos();
   limpiarArea();
   modo = nuevo;
   const editando = modo === 'editor';
@@ -7691,7 +7730,7 @@ function cambiarModo(nuevo) {
   dibujarTodo();
   actualizarControles();
   anunciar(editando
-    ? 'Selecciona una pieza o arrástrala desde la biblioteca.'
+    ? editorCompacto() ? 'Toca Piezas para agregar. Usa dos dedos para mover y acercar.' : 'Selecciona una pieza o arrástrala desde la biblioteca.'
     : 'Previsualización: el plano como lo verá quien compra.');
   // La pista y los laterales cambian el hueco del plano: se vuelve a ajustar.
   reencuadrar();
@@ -7705,7 +7744,7 @@ function actualizarAccesoButacas() {
 }
 
 function cambiarHerramienta(nueva) {
-  if (arrastreMesa) terminarArrastreMesa(false);
+  reiniciarGestos();
   limpiarArea();
   if (herramienta === 'seleccion') reiniciarLugares();
   herramienta = nueva;
@@ -7731,7 +7770,7 @@ function cambiarHerramienta(nueva) {
   bandaActiva = null;
   dibujarTodo();
   actualizarControles();
-  anunciar(herramienta === 'seleccion' ? ayudaSeleccionLugares : bloqueando
+  anunciar(herramienta === 'seleccion' ? ayudaSeleccionLugares() : bloqueando
     ? 'Bloquear butacas: haz clic en una butaca para bloquearla o desbloquearla.'
     : pintando
     ? 'Asignar zona: elige la zona y haz clic en las butacas. Las marcadas con la palomita ya son de esa zona.'
@@ -7756,8 +7795,13 @@ function alternarBloqueo(elemento) {
 
 document.getElementById('herramienta-bloquear').addEventListener('click', () =>
   cambiarHerramienta(herramienta === 'bloquear' ? 'mesas' : 'bloquear'));
-document.getElementById('herramienta-zona').addEventListener('click', () =>
-  cambiarHerramienta(herramienta === 'zona' ? 'mesas' : 'zona'));
+document.getElementById('herramienta-zona').addEventListener('click', () => {
+  cambiarHerramienta(herramienta === 'zona' ? 'mesas' : 'zona');
+  if (editorCompacto() && herramienta === 'zona') {
+    abrirPanelTactil(botonHerramientas);
+    controlZona('zona-pincel').focus();
+  }
+});
 
 // Las opciones del pincel: todas las zonas fisicas de la sala. Conserva la
 // elegida si sigue existiendo; si no, General o la primera.
@@ -8063,7 +8107,7 @@ function cambiarNivelVista(id) {
   vistasDeNiveles[clave] = { ...vista };
   const nuevo = cambiarNivelPlano(plano, id);
   if (nuevo.motivo) { anunciar(nuevo.motivo); return; }
-  if (arrastreMesa) terminarArrastreMesa(false);
+  reiniciarGestos();
   limpiarArea(); marcarActivas([]); bandaActiva = null;
   reiniciarLugares();
   seleccionFisica.clear();
@@ -8231,6 +8275,8 @@ function elegirLugarAjuste(elemento) {
   document.getElementById('id-lugar-ajuste').value = b.id;
   actualizarControlesGeometria();
   for (const k of ['dx','dy','giro']) document.getElementById('ajuste-' + k).value = ajuste[k];
+  abrirPanelTactil(botonPropiedades);
+  controlZona('grupo-geometria').open = true;
   document.getElementById('ajuste-dx').focus(); anunciar('Ajuste relativo de ' + etiquetaDe(b));
 }
 document.getElementById('formulario-ajuste').addEventListener('submit', (e) => {
@@ -8281,6 +8327,7 @@ document.getElementById('herramienta-numeracion').addEventListener('click', () =
 function elegirEtiquetaOficial(elemento) {
   const b = porNodo(elemento);
   if (!b) return;
+  abrirPanelTactil(botonPropiedades);
   controlZona('grupo-numeracion').open = true;
   document.getElementById('id-lugar-oficial').value = b.id;
   document.getElementById('fila-oficial').value = b.grupo?.tipo === 'palco' ? b.grupo.nombre : b.grupo ? b.numeroMesa : b.fila;
@@ -8396,7 +8443,8 @@ const lugaresEditor = new Set();
 const coloresEditor = new Map();
 const filasEditor = new Map();
 const botonesLugares = new Map();
-const ayudaSeleccionLugares = 'Elige una zona, toca butacas o arrastra. Ctrl suma áreas · Alt resta · Espacio desplaza.';
+const ayudaSeleccionEscritorio = 'Elige una zona, toca butacas o arrastra. Ctrl suma áreas · Alt resta · Espacio desplaza.';
+const ayudaSeleccionLugares = () => editorCompacto() ? consejosTactiles[gestoTactil] : ayudaSeleccionEscritorio;
 const paletaEditor = ['#436ee8', '#9060d8', '#0b9986', '#e98932', '#d64c81', '#267992', '#72843a', '#b75038'];
 const nombresPaleta = ['Azul', 'Violeta', 'Verde', 'Naranja', 'Rosa', 'Petróleo', 'Oliva', 'Terracota'];
 let ultimoLugarEditor = null;
@@ -8482,7 +8530,7 @@ function seleccionarLugares(lista, sumar = false, restar = false) {
   for (const id of siguientes) if (!lugaresEditor.has(id)) marcarLugarEditor(lugaresEditor, porId.get(id), true);
   ultimoLugarEditor = restar ? null : lista.at(-1)?.id;
   actualizarInspectorZonas();
-  anunciar(ayudaSeleccionLugares);
+  anunciar(ayudaSeleccionLugares());
 }
 
 // Tocar solo los nodos que cambian. Las marcas de ocupacion y bloqueo prevalecen.
@@ -8540,8 +8588,9 @@ function botonLugares(lista, texto, etiqueta) {
   boton.disabled = !lista.length;
   boton.setAttribute('aria-label', etiqueta + ', ' + plural(lista.length, 'lugar', 'lugares'));
   boton.onclick = (e) => {
-    seleccionarLugares(lista, e.ctrlKey || e.metaKey, e.altKey);
+    seleccionarLugares(lista, e.ctrlKey || e.metaKey || gestoTactil === 'sumar', e.altKey || gestoTactil === 'restar');
     if (boton.dataset.zona) realzarLugares(false);
+    cerrarPanelTactil();
   };
   botonesLugares.set(boton, lista);
   return boton;
@@ -8660,6 +8709,7 @@ function prepararPrevision(elemento, plano, zona, disponible) {
 
 function actualizarInspectorZonas() {
   const n = lugaresEditor.size;
+  if (!probandoBoletos) actualizarCuentaTactil(n);
   const seleccion = [...lugaresEditor].map(id => porId.get(id));
   const nombres = new Set(seleccion.map(b => zonas[b.zona].nombre));
   const filas = new Set(seleccion.filter(b => !b.grupo).map(b => b.fila));
@@ -8708,6 +8758,7 @@ function confirmarLugares(plano, zona) {
 controlZona('asignar-lugares').onclick = () => {
   const motivo = confirmarLugares(planoEditable(), destinoEditor);
   if (motivo) anunciar(motivo);
+  else cerrarPanelTactil();
 };
 
 // ---- Crear y asignar comparten un solo paso del historial.
@@ -8789,6 +8840,7 @@ controlZona('form-zona-editor').onsubmit = (e) => {
       { zonaEditada: zonaEnEdicion });
   }
   dialogoZona.close();
+  if (crearConLugares && editorCompacto()) return cerrarPanelTactil();
   controlZona('zonas-origen').querySelector('[data-zona="' + id + '"]').nextElementSibling.focus();
 };
 
@@ -8890,7 +8942,7 @@ function dibujarPanelBoletos() {
         if (c) return boletoDeLugar(b)?.id === c.id;
         return excluidos ? borradorBoletos.exclusiones.has(b.id) : admiteAsignacion(borradorBoletos, b) && !boletoDeLugar(b);
       });
-      seleccionarLugares(lugares, e.ctrlKey || e.metaKey, e.altKey);
+      seleccionarLugares(lugares, e.ctrlKey || e.metaKey || gestoTactil === 'sumar', e.altKey || gestoTactil === 'restar');
     };
     const muestra = document.createElement('span');
     muestra.className = 'color-editor';
@@ -8990,6 +9042,7 @@ function aplicarBoletos(destino) {
   const mensaje = destino ? plural(resultado.cambios.length, 'boleto asignado', 'boletos asignados') + ' · ' +
     borradorBoletos.categorias.get(destino).nombre : plural(resultado.cambios.length, 'boleto retirado', 'boletos retirados');
   registrarBoletos({ asignaciones: resultado.asignaciones }, mensaje, resultado.cambios);
+  cerrarPanelTactil();
 }
 
 function registrarBoletos(cambios, mensaje, ids) {
@@ -9027,11 +9080,13 @@ controlZona('sin-boleto').onclick = () => seleccionarLugares(butacasVisibles().f
 
 // ---- Simulacion local, sin tocar ni la seleccion de trabajo ni la de compra.
 function alternarPruebaBoletos(valor) {
+  reiniciarGestos();
   limpiarArea();
   cestaPrueba.clear();
   cantidadesPrueba.clear();
   entradasPrueba.clear();
   probandoBoletos = valor;
+  actualizarBarraTactil();
   for (const boton of controlZona('leyenda-boletos').children) boton.disabled = valor;
   actualizarControlesBoletos();
   actualizarVistaEditor();
@@ -9042,7 +9097,7 @@ function alternarPruebaBoletos(valor) {
     dibujarPrueba();
   }
   controlZona(valor ? 'volver-boletos' : 'vista-editor').focus();
-  anunciar(valor ? 'Prueba los lugares con boleto. Esta simulación no reserva.' : ayudaSeleccionLugares);
+  anunciar(valor ? 'Prueba los lugares con boleto. Esta simulación no reserva.' : ayudaSeleccionLugares());
 }
 
 function disponibleEnPrueba(b) {
@@ -9053,7 +9108,10 @@ function disponibleEnPrueba(b) {
 
 function probarLugar(b) {
   if (!disponibleEnPrueba(b)) return anunciar('Este lugar no está disponible en la simulación.');
-  if (entradasPrueba.has(b.zona)) return entradasPrueba.get(b.zona).focus();
+  if (entradasPrueba.has(b.zona)) {
+    abrirPanelTactil(botonPropiedades);
+    return entradasPrueba.get(b.zona).focus();
+  }
   const agregar = !cestaPrueba.has(b.id);
   const ids = b.grupo && borradorBoletos.gruposCompletos.has(b.grupo.id) ? balanceBoletos.grupos.get(b.grupo.id).ids : [b.id];
   for (const id of ids) {
@@ -9111,6 +9169,7 @@ function resumirPrueba() {
     cuenta.append(linea);
   }
   cuenta.append(plural(lugares, 'lugar', 'lugares') + ' · ' + dinero(total));
+  actualizarCuentaTactil(lugares);
   controlZona('vaciar-prueba').disabled = !lugares;
 }
 
@@ -9475,11 +9534,11 @@ function cambiarCapaEditor(capa) {
   actualizarVistaEditor();
   if (distinta && revisionEditor) {
     controlZona('catalogo-editor').parentElement.scrollTop = 0;
-    if (matchMedia('(max-width: 900px)').matches) controlZona('revision-editor').scrollIntoView({ block: 'start' });
+    abrirPanelTactil(botonHerramientas);
   }
   if (distinta) reencuadrar(true);
   dibujarButacas();
-  if (distinta) anunciar(revisionEditor?.lotes.length ? 'Elige un aviso para revisar los lugares afectados.' : ayudaSeleccionLugares);
+  if (distinta) anunciar(revisionEditor?.lotes.length ? 'Elige un aviso para revisar los lugares afectados.' : ayudaSeleccionLugares());
 }
 
 for (const boton of controlZona('capas-editor').children) {
@@ -9560,7 +9619,10 @@ function realzarLugares(encuadrar) {
   const seleccion = dibujarRealceEditor();
   if (encuadrar) encuadrarLugares(seleccion);
 }
-controlZona('enfocar-lugares').onclick = () => realzarLugares(true);
+controlZona('enfocar-lugares').onclick = () => {
+  realzarLugares(true);
+  cerrarPanelTactil();
+};
 
 // ---- Revision de todos los pisos. La clave permite reencontrar el lote tras cambiar nivel.
 function lotesVisibles() {
@@ -9656,7 +9718,7 @@ function revisarLote(lote) {
   selector.replaceChildren();
   if (etiqueta) for (const id of actual.ids) selector.append(new Option(id + ' · ' + etiquetaDe(porId.get(id)), id));
   realzarLugares(true);
-  if (matchMedia('(max-width: 900px)').matches) controlZona('capas-editor').scrollIntoView({ block: 'start' });
+  cerrarPanelTactil();
   anunciar('Revisando ' + plural(actual.ids.size, 'lugar', 'lugares') + '. ' + ayuda);
 }
 
@@ -9665,16 +9727,21 @@ controlZona('siguiente-revision').onclick = () => {
   if (lotes.length) revisarLote(lotes[(lotes.indexOf(loteActivo) + 1) % lotes.length]);
 };
 controlZona('unificar-revision').onclick = () => {
+  abrirPanelTactil(botonPropiedades);
   const destinos = controlZona('zonas-destino');
   (destinos.querySelector(':checked') || destinos.querySelector('input')).focus();
   anunciar('Elige una zona para todo el grupo y pulsa Asignar zona.');
 };
-controlZona('boleto-revision').onclick = () => controlZona('tipos-boleto').querySelector(':checked').focus();
+controlZona('boleto-revision').onclick = () => {
+  abrirPanelTactil(botonPropiedades);
+  controlZona('tipos-boleto').querySelector(':checked').focus();
+};
 controlZona('numerar-revision').onclick = () => {
   const id = controlZona('id-revision').value;
   if (!loteActivo?.ids.has(id)) return;
   const oficial = planoEditable().modoNumeracion === 'oficial';
   abrirSeccionEditor(oficial ? 'numeracion' : 'mesas');
+  abrirPanelTactil(botonPropiedades);
   controlZona('modo-numeracion').closest('details').open = true;
   encuadrarLugares([porId.get(id)]);
   if (oficial) elegirEtiquetaOficial(porId.get(id).nodo);
@@ -9716,6 +9783,7 @@ for (const b of seccionesDiseno.children) b.onclick = () => abrirPanelDiseno(b.g
 abrirPanelDiseno('biblioteca-diseno');
 
 function mostrarBandaDiseno(enfocar) {
+  if (enfocar) abrirPanelTactil(botonHerramientas);
   abrirPanelDiseno('panel-bandas');
   controlZona('grupo-distribucion').open = true;
   const campo = listaBandas.querySelector('input[data-op="nombre"][data-banda="' + bandaActiva + '"]');
@@ -9724,6 +9792,7 @@ function mostrarBandaDiseno(enfocar) {
 controlZona('editar-banda').onclick = () => mostrarBandaDiseno(true);
 
 function abrirOpcionesDiseno(id, campo) {
+  abrirPanelTactil(botonPropiedades);
   const grupo = controlZona(id);
   grupo.open = true;
   controlZona(campo).focus();
@@ -9737,13 +9806,17 @@ controlZona('ver-escenario').onclick = () => {
 controlZona('limpiar-piezas').onclick = () => {
   marcarBandaActiva(null);
   marcarActivas([]);
-  controlZona('seleccionar-diseno').focus();
+  if (editorCompacto()) cerrarPanelTactil();
+  else controlZona('seleccionar-diseno').focus();
 };
 
 function elegirModoDiseno(lazo) {
   if (!construyendo()) abrirSeccionEditor('mesas');
+  gestoTactil = 'elegir';
+  cerrarPanelTactil();
   usandoLazo = lazo;
   actualizarDiseno();
+  actualizarBarraTactil();
   anunciar(lazo ? 'Dibuja un lazo alrededor del centro de las piezas. Ctrl suma a la selección.' : 'Toca una pieza o arrastra para seleccionar varias.');
 }
 controlZona('seleccionar-diseno').onclick = () => elegirModoDiseno(false);
@@ -9780,7 +9853,7 @@ function actualizarDiseno() {
   const banda = bandaActiva && bandaDe(salaActual, bandaActiva);
   const fijas = hayFijas();
   const copiables = grupo.length > 0 && !grupo.some(esEscenario);
-  controlZona('indicador-diseno').textContent = usandoLazo ? 'Lazo' : nombresHerramienta[herramienta];
+  actualizarIndicadorDiseno();
   controlZona('seleccionar-diseno').setAttribute('aria-pressed', String(construyendo() && !usandoLazo));
   controlZona('lazo-diseno').setAttribute('aria-pressed', String(usandoLazo));
   controlZona('alternar-escenario').querySelector('span').textContent = escenario.ausente ? 'Añadir escenario' : 'Quitar escenario';
@@ -10007,6 +10080,7 @@ function terminarInsercion(e) {
 }
 bibliotecaDiseno.addEventListener('pointerdown', e => {
   omitirClicDiseno = null;
+  if (editorCompacto() && e.pointerType === 'touch') return;
   const boton = e.target.closest('[data-crear]');
   if (!boton || e.button !== 0 || insercionDiseno || arrastreMesa) return;
   if (!construyendo()) elegirModoDiseno(false);
@@ -10025,10 +10099,6 @@ bibliotecaDiseno.addEventListener('click', e => {
 }, true);
 bibliotecaDiseno.addEventListener('pointermove', preverInsercion);
 for (const evento of ['pointerup', 'pointercancel', 'lostpointercapture']) bibliotecaDiseno.addEventListener(evento, terminarInsercion);
-window.addEventListener('blur', () => {
-  terminarInsercion();
-  if (arrastreMesa) terminarArrastreMesa(false);
-});
 document.addEventListener('keydown', e => {
   if (e.key === 'Escape' && insercionDiseno) {
     e.preventDefault();
@@ -10094,6 +10164,7 @@ function cerrarMenuDiseno() {
   destinoMenu = null;
 }
 svg.addEventListener('contextmenu', e => {
+  if (e.pointerType === 'touch' && enDiseno()) { e.preventDefault(); return; }
   if (!construyendo() || arrastreMesa || arrastreTirador) return;
   const id = e.target.closest('.pieza')?.dataset.pieza;
   if (!id && !portapiezas) return;
@@ -10218,6 +10289,131 @@ controlZona('form-filas').onsubmit = e => {
   confirmarCopias({ plano: resultado.plano, ids: [sitio.id] });
 };
 
+// ---- Los paneles reutilizan los controles del escritorio. Abrirlos no cambia el encuadre.
+const pantallaCompacta = matchMedia('(max-width: 1050px), (max-height: 600px), (pointer: coarse) and (max-width: 1366px)');
+const barraTactil = controlZona('barra-tactil');
+const botonHerramientas = controlZona('abrir-herramientas');
+const botonPropiedades = controlZona('abrir-propiedades');
+const editorCompacto = () => modo === 'editor' && pantallaCompacta.matches;
+let panelTactil = null;
+let gestoTactil = 'elegir';
+
+function cerrarPanelTactil(devolverFoco = true) {
+  if (!panelTactil) return;
+  const { panel, boton } = panelTactil;
+  panelTactil = null;
+  panel.classList.remove('panel-abierto');
+  controlZona('fondo-tactil').hidden = true;
+  boton.setAttribute('aria-expanded', 'false');
+  if (devolverFoco) boton.focus({ preventScroll: true });
+}
+
+function abrirPanelTactil(boton) {
+  if (!editorCompacto() || boton.hidden || boton === panelTactil?.boton) return;
+  cerrarPanelTactil(false);
+  const panel = controlZona(boton.getAttribute('aria-controls'));
+  panelTactil = { boton, panel };
+  panel.classList.add('panel-abierto');
+  controlZona('fondo-tactil').hidden = false;
+  boton.setAttribute('aria-expanded', 'true');
+  panel.scrollTop = 0;
+  panel.querySelector('.cabecera-panel button').focus({ preventScroll: true });
+}
+
+for (const boton of [botonHerramientas, botonPropiedades]) {
+  boton.onclick = () => panelTactil?.boton === boton ? cerrarPanelTactil() : abrirPanelTactil(boton);
+}
+for (const cerrar of document.querySelectorAll('.cabecera-panel button')) cerrar.onclick = () => cerrarPanelTactil();
+controlZona('fondo-tactil').onclick = () => cerrarPanelTactil();
+document.addEventListener('focusin', e => {
+  if (panelTactil && !panelTactil.panel.contains(e.target) && !e.target.closest('dialog, #barra-tactil')) cerrarPanelTactil(false);
+});
+document.addEventListener('keydown', e => {
+  if (!panelTactil || e.key !== 'Escape' || e.target.closest('dialog')) return;
+  e.preventDefault();
+  e.stopPropagation();
+  cerrarPanelTactil();
+}, true);
+
+function actualizarCuentaTactil(n) {
+  const cuenta = controlZona('cuenta-tactil');
+  const texto = n ? String(n) : '';
+  if (cuenta.textContent !== texto) cuenta.textContent = texto;
+}
+
+function actualizarIndicadorDiseno() {
+  const gesto = editorCompacto() ? gestoTactil : 'elegir';
+  controlZona('indicador-diseno').textContent = gesto === 'mover' ? 'Mover'
+    : gesto === 'sumar' ? 'Sumar' : usandoLazo ? 'Lazo' : nombresHerramienta[herramienta];
+}
+
+function actualizarBarraTactil() {
+  const seleccionando = herramienta === 'seleccion';
+  const prueba = probandoBoletos;
+  const piezas = herramienta === 'mesas';
+  const activo = editorCompacto() && !prueba;
+  svg.classList.toggle('desplazando', activo && gestoTactil === 'mover');
+  if (!editorCompacto()) return;
+  botonHerramientas.hidden = prueba;
+  botonHerramientas.querySelector('span').textContent = seleccionando ? 'Zonas' : 'Piezas';
+  botonPropiedades.querySelector('span').textContent = prueba ? 'Cesta' : seleccionando ? 'Asignar' : 'Editar';
+  controlZona('lateral-herramientas').querySelector('.cabecera-panel strong').textContent = seleccionando ? 'Zonas y filas' : 'Diseño del recinto';
+  controlZona('lateral-configuracion').querySelector('.cabecera-panel strong').textContent = prueba ? 'Simulación' : seleccionando ? 'Asignar lugares' : 'Editar plano';
+  for (const b of barraTactil.querySelectorAll('[data-gesto]')) {
+    const accion = b.dataset.gesto;
+    b.hidden = prueba || (accion === 'sumar' && !seleccionando && !piezas) || (accion === 'restar' && !seleccionando);
+    b.setAttribute('aria-pressed', String(accion === gestoTactil && (accion !== 'elegir' || seleccionando || (piezas && !usandoLazo))));
+  }
+  if (!prueba) actualizarCuentaTactil(seleccionando ? lugaresEditor.size : piezasActivas.size);
+}
+
+function reiniciarGestos() {
+  cancelarPunteros();
+  cerrarPanelTactil(false);
+  gestoTactil = 'elegir';
+  svg.classList.remove('desplazando');
+}
+
+const consejosTactiles = {
+  elegir: 'Toca para elegir o arrastra para seleccionar. Dos dedos desplazan y acercan.',
+  sumar: 'Toca o dibuja un área para añadir a la selección.',
+  restar: 'Toca o dibuja un área para quitar de la selección.',
+  mover: 'Arrastra para desplazar. Usa dos dedos para acercar o alejar.',
+};
+for (const b of barraTactil.querySelectorAll('[data-gesto]')) b.onclick = () => {
+  cerrarPanelTactil(false);
+  cancelarPunteros();
+  const accion = b.dataset.gesto;
+  if (accion === 'elegir' && herramienta !== 'seleccion') elegirModoDiseno(false);
+  gestoTactil = accion;
+  if (enDiseno()) actualizarIndicadorDiseno();
+  actualizarBarraTactil();
+  anunciar(consejosTactiles[accion]);
+};
+
+function adaptarEditor() {
+  const estado = controlZona('estado');
+  const ayudaAnterior = estado.textContent;
+  reiniciarGestos();
+  controlZona('app').classList.toggle('compacto', pantallaCompacta.matches);
+  for (const id of ['limpiar-piezas', 'limpiar-lugares']) controlZona(id).textContent = pantallaCompacta.matches ? 'Limpiar' : '×';
+  controlZona('pista-biblioteca').textContent = pantallaCompacta.matches
+    ? 'Toca para colocar la pieza y arrástrala en el plano.' : 'Haz clic para buscar espacio o arrastra al plano.';
+  actualizarBarraTactil();
+  if (modo === 'editor' && herramienta === 'seleccion' && !probandoBoletos &&
+      (ayudaAnterior === ayudaSeleccionEscritorio || Object.values(consejosTactiles).includes(ayudaAnterior))) {
+    anunciar(ayudaSeleccionLugares());
+  }
+  if (enDiseno()) actualizarIndicadorDiseno();
+}
+pantallaCompacta.addEventListener('change', adaptarEditor);
+adaptarEditor();
+
+// El cambio de capa, los rotulos y la rotacion pueden cambiar la proporcion del plano.
+new ResizeObserver(() => {
+  if (editorCompacto() && salaActual && !punteros.size && !insercionDiseno) reencuadrar(true);
+}).observe(svg);
+
 // ---------------------------------------------------------------------------
 // Resumen: agrupa por mesa cuando la butaca pertenece a una.
 // ---------------------------------------------------------------------------
@@ -10298,11 +10494,11 @@ function actualizarAforo(sala) {
 
 function redibujar(tipo, boletos = null) {
   if (eventoConectado && tipo !== tipoActual) { anunciar('El evento conserva su recinto y revisión.'); return; }
+  reiniciarGestos();
   zonaExplorada = null;
   palcoExplorado = null;
   seleccionFisica.clear();
   reiniciarLugares();
-  if (arrastreMesa) terminarArrastreMesa(false);
   tipoActual = tipo;
   if (TIPOS_DE_SALA[tipo].revisionFisica?.estado === 'publicada' && modo === 'editor') cambiarModo('vista');
   marcarActivas([]);

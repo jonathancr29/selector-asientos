@@ -92,7 +92,7 @@
       <button type="button" id="deshacer" aria-label="Deshacer" data-tooltip="Deshacer" aria-keyshortcuts="Control+Z Meta+Z" disabled>Deshacer</button>
       <button type="button" id="rehacer" aria-label="Rehacer" data-tooltip="Rehacer" aria-keyshortcuts="Control+Shift+Z Meta+Shift+Z Control+Y" disabled>Rehacer</button>
     </div>
-    <button id="vista-editor"><svg class="ico" aria-hidden="true"><use href="#i-ver"></use></svg>Vista previa</button>
+    <button id="vista-editor" aria-label="Vista previa"><svg class="ico" aria-hidden="true"><use href="#i-ver"></use></svg>Vista previa</button>
     <button id="volver-boletos" hidden>← Volver al editor</button>
     <button id="guardar-editor" class="primario" aria-label="Guardar el mapa">Guardar</button>
   </header>
@@ -182,7 +182,8 @@
 
   <!-- Lateral izquierdo: leyenda, vista y herramientas del editor. Sticky en pantallas
        anchas; en angostas pasa arriba del plano. Los grupos se pliegan (details). -->
-  <aside class="lateral lateral-herramientas" aria-label="Herramientas">
+  <aside class="lateral lateral-herramientas" id="lateral-herramientas" aria-label="Herramientas">
+    <div class="cabecera-panel"><strong>Herramientas</strong><button type="button" aria-label="Cerrar herramientas">×</button></div>
     <section id="catalogo-editor" class="interfaz-zonas">
       <section id="revision-editor" hidden aria-labelledby="titulo-revision">
         <h2 id="titulo-revision">Validación del recinto</h2>
@@ -249,7 +250,7 @@
           <select id="zona-pincel"></select>
         </div>
       <h2>Agregar al plano</h2>
-      <p class="pista">Haz clic para buscar espacio o arrastra al plano.</p>
+      <p class="pista" id="pista-biblioteca">Haz clic para buscar espacio o arrastra al plano.</p>
       <div class="herramientas biblioteca">
         <button data-crear="bloque" type="button" class="icono" id="agregar-bloque" aria-label="Bloque de filas: 5 butacas por fila y 2 filas" data-tooltip="Bloque de filas"><svg class="ico" aria-hidden="true" focusable="false"><use href="#i-bloque"></use></svg><span>Bloque de filas</span></button>
         <button data-crear="butaca" type="button" class="icono" id="agregar-butaca" aria-label="Butaca suelta: una butaca con la zona de su banda" data-tooltip="Butaca suelta"><svg class="ico" aria-hidden="true" focusable="false"><use href="#i-butaca"></use></svg><span>Butaca</span></button>
@@ -518,6 +519,7 @@
 
   <!-- Lateral derecho, solo en modo editor: propiedades de la seleccion. -->
   <aside class="lateral lateral-configuracion" id="lateral-configuracion" aria-label="Piezas del plano" hidden>
+    <div class="cabecera-panel"><strong>Propiedades</strong><button type="button" aria-label="Cerrar propiedades">×</button></div>
     <section id="inspector-editor" class="interfaz-zonas">
       <div id="compra-prueba" hidden>
         <h2 id="titulo-prueba"></h2><p>Simulación local · MXN</p>
@@ -759,6 +761,29 @@
     </div>
   </aside>
 
+  <div id="fondo-tactil" hidden></div>
+  <nav id="barra-tactil" aria-label="Herramientas del plano">
+    <button id="abrir-herramientas" aria-controls="lateral-herramientas" aria-expanded="false">
+      <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 17.5h7M17.5 14v7"/></svg><span>Piezas</span>
+    </button>
+    <button data-gesto="elegir" aria-pressed="true">
+      <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 3l16 9-7 1-4 7zM13 13l7 8"/></svg>Elegir
+    </button>
+    <button data-gesto="sumar" aria-pressed="false">
+      <svg aria-hidden="true" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="4"/><path d="M8 12h8M12 8v8"/></svg>Sumar
+    </button>
+    <button data-gesto="restar" aria-pressed="false" hidden>
+      <svg aria-hidden="true" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="4"/><path d="M8 12h8"/></svg>Restar
+    </button>
+    <button data-gesto="mover" aria-pressed="false">
+      <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 2v20M2 12h20M9 5l3-3 3 3M9 19l3 3 3-3M5 9l-3 3 3 3M19 9l3 3-3 3"/></svg>Mover
+    </button>
+    <button id="abrir-propiedades" aria-controls="lateral-configuracion" aria-expanded="false">
+      <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 7h4m4 0h10M3 17h10m4 0h4"/><circle cx="9" cy="7" r="2.5"/><circle cx="15" cy="17" r="2.5"/></svg>
+      <span>Editar</span><strong id="cuenta-tactil" aria-live="polite" aria-atomic="true"></strong>
+    </button>
+  </nav>
+
   <dialog id="dialogo-zona" class="interfaz-zonas" aria-labelledby="titulo-zona">
     <form id="form-zona-editor">
       <h2 id="titulo-zona"></h2>
@@ -785,6 +810,7 @@
 {{COMERCIO_EDITOR}}
 {{VISTAS_EDITOR}}
 {{DISENO_EDITOR}}
+{{TACTIL_EDITOR}}
 {{PERSISTENCIA}}
 {{CONECTOR}}</script>
 </body>

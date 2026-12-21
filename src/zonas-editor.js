@@ -4,7 +4,8 @@ const lugaresEditor = new Set();
 const coloresEditor = new Map();
 const filasEditor = new Map();
 const botonesLugares = new Map();
-const ayudaSeleccionLugares = 'Elige una zona, toca butacas o arrastra. Ctrl suma áreas · Alt resta · Espacio desplaza.';
+const ayudaSeleccionEscritorio = 'Elige una zona, toca butacas o arrastra. Ctrl suma áreas · Alt resta · Espacio desplaza.';
+const ayudaSeleccionLugares = () => editorCompacto() ? consejosTactiles[gestoTactil] : ayudaSeleccionEscritorio;
 const paletaEditor = ['#436ee8', '#9060d8', '#0b9986', '#e98932', '#d64c81', '#267992', '#72843a', '#b75038'];
 const nombresPaleta = ['Azul', 'Violeta', 'Verde', 'Naranja', 'Rosa', 'Petróleo', 'Oliva', 'Terracota'];
 let ultimoLugarEditor = null;
@@ -90,7 +91,7 @@ function seleccionarLugares(lista, sumar = false, restar = false) {
   for (const id of siguientes) if (!lugaresEditor.has(id)) marcarLugarEditor(lugaresEditor, porId.get(id), true);
   ultimoLugarEditor = restar ? null : lista.at(-1)?.id;
   actualizarInspectorZonas();
-  anunciar(ayudaSeleccionLugares);
+  anunciar(ayudaSeleccionLugares());
 }
 
 // Tocar solo los nodos que cambian. Las marcas de ocupacion y bloqueo prevalecen.
@@ -148,8 +149,9 @@ function botonLugares(lista, texto, etiqueta) {
   boton.disabled = !lista.length;
   boton.setAttribute('aria-label', etiqueta + ', ' + plural(lista.length, 'lugar', 'lugares'));
   boton.onclick = (e) => {
-    seleccionarLugares(lista, e.ctrlKey || e.metaKey, e.altKey);
+    seleccionarLugares(lista, e.ctrlKey || e.metaKey || gestoTactil === 'sumar', e.altKey || gestoTactil === 'restar');
     if (boton.dataset.zona) realzarLugares(false);
+    cerrarPanelTactil();
   };
   botonesLugares.set(boton, lista);
   return boton;
@@ -268,6 +270,7 @@ function prepararPrevision(elemento, plano, zona, disponible) {
 
 function actualizarInspectorZonas() {
   const n = lugaresEditor.size;
+  if (!probandoBoletos) actualizarCuentaTactil(n);
   const seleccion = [...lugaresEditor].map(id => porId.get(id));
   const nombres = new Set(seleccion.map(b => zonas[b.zona].nombre));
   const filas = new Set(seleccion.filter(b => !b.grupo).map(b => b.fila));
@@ -316,6 +319,7 @@ function confirmarLugares(plano, zona) {
 controlZona('asignar-lugares').onclick = () => {
   const motivo = confirmarLugares(planoEditable(), destinoEditor);
   if (motivo) anunciar(motivo);
+  else cerrarPanelTactil();
 };
 
 // ---- Crear y asignar comparten un solo paso del historial.
@@ -397,5 +401,6 @@ controlZona('form-zona-editor').onsubmit = (e) => {
       { zonaEditada: zonaEnEdicion });
   }
   dialogoZona.close();
+  if (crearConLugares && editorCompacto()) return cerrarPanelTactil();
   controlZona('zonas-origen').querySelector('[data-zona="' + id + '"]').nextElementSibling.focus();
 };
