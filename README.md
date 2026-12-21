@@ -508,6 +508,15 @@ En **Diseño del recinto** el plano queda entre las herramientas y las propiedad
 - **Hoja del plano** muestra las dimensiones del nivel en celdas. El borde separa la superficie
   del recinto del fondo exterior. Las letras y los nombres del margen quedan fuera de la hoja.
   Las piezas siguen respetando los espacios ocupados y las mesas no cruzan pasillos.
+- En **Diseño del recinto → Propiedades → Hoja del plano**, elige uno de los cuatro tamaños
+  o escribe el ancho y el alto del nivel en números enteros de **5 a 300 celdas por lado**.
+  En móvil abre **Editar**. **Aplicar tamaño** confirma las dos medidas y encuadra el plano.
+  Puedes deshacer o rehacer el cambio en un paso.
+- La hoja crece hacia la derecha y abajo. El espacio nuevo admite piezas sin crear lugares
+  automáticamente ni estirar el escenario. Al reducir, el editor protege las bandas, las
+  piezas y las regiones. **Usar mínimo** rellena las medidas necesarias para conservarlas.
+  Confírmalas con **Aplicar tamaño**. El fondo de un lienzo con un solo espacio sin guías
+  ni zona se puede recortar hasta donde lo permita su contenido.
 - En **Propiedades → Hoja del plano** puedes elegir **Puntos** para ver los centros de las
   celdas, **Líneas** para ver sus bordes u **Oculta** para trabajar sin cuadrícula. Al alejar
   la vista se espacian las referencias. Acércate para ver cada celda. La cuadrícula acompaña
@@ -859,19 +868,21 @@ pasa a B3), pero nunca los ids.
 La opción **«Mapa en blanco»** (grupo *Nuevo* del selector de tipo de sala) empieza un recinto desde
 cero, por ejemplo un salón de eventos. Al elegirla se abre directamente el modo editor.
 
-- **Lienzo de 20 × 10 celdas:** una sola banda **Espacio** de 10 filas, sin escenario, sin filas ni
+- **Lienzo de 30 × 20 celdas:** una sola banda **Espacio** de 20 filas, sin escenario, sin filas ni
   mesas.
 - **Sin pasillos fijos:** todas las columnas se pueden usar; el pasillo es el hueco que dejas entre
-  bloques y mesas. En el panel, en lugar de bloques y pasillos, hay un campo **Ancho del lienzo** (1
+  bloques y mesas. En el panel, en lugar de bloques y pasillos, hay un campo **Ancho de bandas** (1
   a 60 columnas). Las piezas se quedan donde están. Si alguna deja de caber, el cambio no se aplica.
-- **El alto** es la suma de las bandas: cada espacio tiene − / + de alto, y se agregan más con
+- **La hoja** sigue el ancho y el alto total de las bandas hasta que le das un tamaño propio.
+  Después, si las bandas necesitan más espacio, amplía primero la hoja.
+  Cada espacio tiene − / + de alto, y se agregan más con
   **Agregar espacio** (o «+ espacio» dentro de una vertical). Las bandas de filas, zonas de mesas y
   franjas con verticales siguen disponibles.
 - **Guías de fila:** el botón **Guías** de un espacio muestra letras de referencia (A, B, C…) en cada
   fila, para ubicarse. No son butacas ni se venden.
 - **Escenario:** el botón **Agregar escenario** de la barra lo pone en el primer hueco libre: a todo
   el ancho si cabe, si no de 8 o de 4 columnas. Después se mueve y cambia de tamaño como siempre.
-- **Guardar:** con un nombre, en «Mis mapas», como cualquier mapa (versión 8 del formato).
+- **Guardar:** con un nombre, en «Mis mapas», como cualquier mapa (versión 9 del formato).
 
 ### Butacas sueltas y formas
 
@@ -1038,6 +1049,12 @@ propias y se recuperan al recargar.
 - **Más formas:** escenario secundario, cabina de DJ, columna u otros obstáculos del recinto.
 
 ## Estructura física del recinto (fase 5)
+
+El mapa **versión 9** guarda el tamaño personalizado en `hoja`, con `ancho` y `alto` por nivel.
+El primer nivel usa la raíz y los demás su propio plano. El archivo JSON y «Mis mapas»
+conservan estas medidas. Los mapas de versiones 1 a 8 mantienen el tamaño derivado de sus
+bandas, incluso fuera del intervalo personalizable. Las revisiones congeladas de versión 8
+conservan su huella. Para cambiar el tamaño de una revisión publicada crea un borrador.
 
 El mapa **versión 8** y el catálogo físico **versión 5** incorporan sectores, filas oficiales
 y palcos con IDs propios. El panel «Estructura física» permite crearlos dentro de un nivel y
@@ -1213,7 +1230,7 @@ node --test pruebas-navegador.mjs
 Cubren la rejilla, el reparto de mesas, el aforo de la tabla anterior, la conciliación de la
 selección al cambiar de sala, los tipos de sala y las bandas, y las reglas del editor: geometría de las mesas, hacia dónde
 mira cada silla, dónde caben, girar, alargar, cabeceras, un solo lado y sitio para mesas nuevas;
-también mapas versión 8, migración de versiones anteriores, niveles, identidad física, eventos,
+también mapas versión 9, migración de versiones anteriores, niveles, identidad física, eventos,
 historial, palcos, butacas sueltas, formas y selección de bandas y piezas. `pruebas.mjs` lee `index.html` y
 evalúa la parte del script anterior a la marca *«Fin de la parte sin DOM»*, así que se prueba el
 HTML que se entrega, y la API que ven las pruebas se escanea del propio archivo: una

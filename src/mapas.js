@@ -14,7 +14,8 @@
 // bandas de tipo 'espacio' (con 'guias') y el escenario ya no es banda obligatoria.
 // ---------------------------------------------------------------------------
 const FORMATO_MAPA = 'selector-asientos/mapa';
-const VERSION_MAPA = 8;
+// Version 9: dimensiones opcionales de hoja por nivel.
+const VERSION_MAPA = 9;
 
 // La ubicacion pertenece al inventario, nunca a un contenedor de dibujo.
 const TIPOS_FISICOS = {
@@ -347,7 +348,7 @@ function identidadDeMapa(dato, errores, idsZona) {
 
 // Comprobacion local de integridad, no firma de seguridad ni sustituto del servidor.
 function huellaRevision(mapa) {
-  const claves = ['niveles', 'regionesLibres', 'siguienteNivel', 'siguienteRegion', 'distribucion', 'bandas', 'mesas', 'bloquesFilas', 'formas', 'butacasSueltas', 'escenario', 'lienzo',
+  const claves = ['niveles', 'regionesLibres', 'siguienteNivel', 'siguienteRegion', 'distribucion', 'bandas', 'mesas', 'bloquesFilas', 'formas', 'butacasSueltas', 'escenario', 'lienzo', 'hoja',
     'bloqueadas', 'zonasDeAsiento', 'zonasFisicasConfirmadas', 'zonas', 'identidadFisica', 'idsRetirados', 'siguienteLugar', 'modoNumeracion',
     'siguiente', 'siguienteBanda', 'siguienteBloque', 'siguienteForma', 'siguienteButaca', 'siguienteZona',
     'sectores', 'filasFisicas', 'palcos', 'siguienteSector', 'siguienteFilaFisica', 'siguientePalco', 'entidadesRetiradas'];
@@ -430,6 +431,7 @@ function mapaDesdePlano(nombre, plano, guardado, idsExistentes = null) {
     formas: (plano.formas || []).map((f) => ({ ...f })),
     butacasSueltas: (plano.butacasSueltas || []).map((b) => ({ ...b })),
     ...(plano.escenario !== undefined ? { escenario: plano.escenario && { ...plano.escenario } } : {}),
+    ...datosHoja(plano),
     ...(plano.lienzo ? { lienzo: true } : {}),
     bloqueadas: (plano.bloqueadas || []).filter((id) => !idsExistentes || idsExistentes.has(id)),
     zonasDeAsiento: Object.fromEntries(Object.entries(plano.zonasDeAsiento || {})
@@ -457,7 +459,7 @@ const limpiarBandasParaMapa = (lista) => lista.map(({ ocupadas, bloqueadasAlFina
 
 const definicionDeMapa = (mapa) => ({
   ...estructuraFisicaDe(mapa),
-  nombre: mapa.nombre, grupo: GRUPO_MAPAS, lienzo: Boolean(mapa.lienzo), distribucion: mapa.distribucion, bandas: mapa.bandas,
+  ...datosHoja(mapa), nombre: mapa.nombre, grupo: GRUPO_MAPAS, lienzo: Boolean(mapa.lienzo), distribucion: mapa.distribucion, bandas: mapa.bandas,
   mesas: mapa.mesas, bloquesFilas: mapa.bloquesFilas, formas: mapa.formas, butacasSueltas: mapa.butacasSueltas,
   escenario: mapa.escenario, bloqueadas: mapa.bloqueadas, zonasDeAsiento: mapa.zonasDeAsiento,
   zonasFisicasConfirmadas: mapa.zonasFisicasConfirmadas,
@@ -532,7 +534,7 @@ function conservarEscenaGenerada(calcular) {
 function motivoDeCabecera(dato) {
   if (!dato || typeof dato !== 'object' || Array.isArray(dato)) return 'el archivo no contiene un mapa';
   if (dato.formato !== FORMATO_MAPA) return 'no es un mapa de este selector de asientos';
-  if (![1, 2, 3, 4, 5, 6, 7, VERSION_MAPA].includes(dato.version)) return 'versión de mapa no compatible (' + dato.version + ')';
+  if (![1, 2, 3, 4, 5, 6, 7, 8, VERSION_MAPA].includes(dato.version)) return 'versión de mapa no compatible (' + dato.version + ')';
   return motivoRecursosMapa(dato);
 }
 
@@ -906,7 +908,7 @@ function validarMapa(dato) {
   if (errores.length) return { errores };
   const entrada = { ...dato, version: 7, revisionFisica: { ...dato.revisionFisica, estado: 'borrador' } };
   // La revision completa se comprueba despues de limpiar tanto dibujo como pertenencias.
-  const r = validarMapaNiveles(entrada);
+  const r = validarMapaNiveles(entrada, dato.version >= 9);
   if (r.errores) return r;
   Object.assign(r.mapa, estructura, { revisionFisica: { recintoId: dato.revisionFisica.recintoId,
     numero: dato.revisionFisica.numero, estado: dato.revisionFisica.estado,
@@ -917,7 +919,7 @@ function validarMapa(dato) {
   return r;
 }
 
-function validarMapaNiveles(dato) {
+function validarMapaNiveles(dato, admiteHoja = false) {
   const cabecera = motivoDeCabecera(dato);
   if (cabecera) return { errores: [cabecera] };
   if (dato.version < 7) {
@@ -952,10 +954,11 @@ function validarMapaNiveles(dato) {
     for (const k of CAMPOS_DE_NIVEL) delete local[k];
     Object.assign(local, geometriaDeNivel(i ? n.plano : dato), { niveles: undefined, version: 6,
       identidadFisica: fisica, revisionFisica: { ...dato.revisionFisica, estado: 'borrador' } });
-    const resultado = validarMapaBase(local);
+    const resultado = validarMapaBase(local, admiteHoja);
     if (resultado.errores) { errores.push(...resultado.errores.map((e) => dato.niveles.length > 1 ? n.nombre + ': ' + e : e)); continue; }
     const m = resultado.mapa;
     m.regionesLibres = regionesDeMapa(local.regionesLibres, new Set(m.zonas.map((z) => z.id)), errores);
+    if (m.hoja && m.regionesLibres.some(r => regionFueraDeHoja(r, m.hoja))) errores.push(n.nombre + ': región fuera de la hoja');
     const aforoAcumulado = motivoDeAforo(Object.keys(identidad).length + Object.keys(m.identidadFisica).length);
     if (aforoAcumulado) return { errores: [aforoAcumulado] };
     for (const p of m.bloquesFilas) {
@@ -1000,7 +1003,8 @@ function agregarRegion(plano, nombre) {
   const nuevo = copiarPlano(plano);
   const id = 'region' + (nuevo.siguienteRegion || 1);
   nuevo.siguienteRegion = (nuevo.siguienteRegion || 1) + 1;
-  nuevo.regionesLibres.push({ id, nombre: nombre.trim(), x: 1, y: 0, ancho: 6, alto: 8, giro: 0 });
+  nuevo.regionesLibres.push({ id, nombre: nombre.trim(), x: 1, y: 0,
+    ancho: Math.min(6, plano.hoja?.ancho ?? 6), alto: Math.min(8, plano.hoja?.alto ?? 8), giro: 0 });
   return nuevo;
 }
 
@@ -1014,6 +1018,7 @@ function agregarLateral(plano, sala, lado) {
   const izquierda = lado === 'izquierdo';
   const ancho = 6;
   const margen = ancho + 1;
+  if (plano.hoja && plano.hoja.ancho + margen > LADO_MAXIMO_HOJA) return { motivo: 'el lateral supera el ancho máximo de la hoja' };
   const distribucion = distribucionDeSala(sala);
   const nuevaDistribucion = sala.lienzo ? { bloques: [sala.ancho + margen], pasillos: [] } : {
     bloques: izquierda ? [ancho, ...distribucion.bloques] : [...distribucion.bloques, ancho],
@@ -1024,6 +1029,7 @@ function agregarLateral(plano, sala, lado) {
   const nuevo = agregarRegion(plano, 'Lateral ' + lado);
   if (nuevo.motivo) return nuevo;
   nuevo.distribucion = nuevaDistribucion;
+  if (nuevo.hoja) nuevo.hoja.ancho += margen;
   const idBanda = () => 'banda' + nuevo.siguienteBanda++;
   for (const b of hojasDe(nuevo.bandas)) {
     if (b.ladoRotulo || !(b.tipo === 'filas' || (b.tipo === 'espacio' && b.guias))) continue;
@@ -1061,6 +1067,7 @@ function cambiarRegion(plano, sala, id, valores) {
   const r = { ...region, ...valores, giro: normalizarAngulo(valores.giro ?? region.giro) };
   const errores = [];
   regionesDeMapa([r], new Set(zonasDe(plano).map((z) => z.id)), errores);
+  if (plano.hoja && regionFueraDeHoja(r, plano.hoja)) return { motivo: 'la región se sale de la hoja' };
   if (errores.length) return { motivo: errores[0] };
   const nuevo = copiarPlano(plano);
   nuevo.regionesLibres = nuevo.regionesLibres.map((p) => p.id === id ? r : p);
@@ -1086,7 +1093,7 @@ function eliminarRegion(plano, id) {
   return nuevo;
 }
 
-function validarMapaBase(dato) {
+function validarMapaBase(dato, admiteHoja = false) {
   const cabecera = motivoDeCabecera(dato);
   if (cabecera) return { errores: [cabecera] };
   const errores = [];
@@ -1094,6 +1101,10 @@ function validarMapaBase(dato) {
   const nombre = typeof dato.nombre === 'string' ? dato.nombre.trim() : '';
   if (!nombre || nombre.length > 80) errores.push('el nombre debe tener entre 1 y 80 caracteres');
   const { distribucion, lienzo } = columnasDeMapa(dato, errores);
+  if (admiteHoja && dato.hoja !== undefined &&
+      (!ladoDeHojaValido(dato.hoja?.ancho) || !ladoDeHojaValido(dato.hoja?.alto))) {
+    errores.push('dimensiones de hoja inválidas: se requieren enteros de ' + LADO_MINIMO_HOJA + ' a ' + LADO_MAXIMO_HOJA);
+  }
   const zonasLimpias = zonasDeMapa(dato, errores);
   const idsZona = new Set(zonasLimpias.map((z) => z.id));
   // Desde la version 4, una mesa, un bloque, una butaca suelta o una banda que no es de
@@ -1137,6 +1148,7 @@ function validarMapaBase(dato) {
   const mapa = {
     formato: FORMATO_MAPA, version: VERSION_MAPA, nombre,
     guardado: typeof dato.guardado === 'string' ? dato.guardado.slice(0, 40) : null,
+    ...(admiteHoja ? datosHoja(dato) : {}),
     ...(lienzo ? { lienzo: true } : {}),
     distribucion, bandas, mesas: mesasLimpias, bloquesFilas: bloquesLimpios,
     formas: formasLimpias, butacasSueltas: butacasLimpias,
@@ -1167,6 +1179,7 @@ function validarMapaBase(dato) {
   const exceso = motivoDeAforo(aforoPrevio);
   if (exceso) return { errores: [exceso] };
   const sala = generarPlano(definicionDeMapa(mapa));
+  if (sala.errorDeBandas) return { errores: [sala.errorDeBandas] };
   const aforo = motivoDeAforo(butacas.length);
   if (aforo) return { errores: [aforo] };
   const fallo = primeraPiezaQueNoCabe(sala);

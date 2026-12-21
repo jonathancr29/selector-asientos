@@ -678,7 +678,7 @@ function aplicarAnchoLienzo() {
   const ancho = /^\d+$/.test(texto) ? Number(texto) : NaN;
   if (ancho === salaActual.ancho) return;
   aplicarBandas(cambiarAnchoLienzo(planoEditable(), salaActual, ancho),
-                'Lienzo de ' + plural(ancho, 'columna', 'columnas') + '.');
+                'Bandas de ' + plural(ancho, 'columna', 'columnas') + '.');
 }
 document.getElementById('aplicar-ancho-lienzo').addEventListener('click', aplicarAnchoLienzo);
 document.getElementById('ancho-lienzo').addEventListener('keydown', (e) => {
@@ -706,7 +706,8 @@ let anchoVistaPx = 0;
 function calcularEncuadre() {
   const conHoja = modo === 'editor' && !probandoBoletos;
   let izquierda = conHoja ? 1 : 0, arriba = 0;
-  let derecha = salaActual.ancho + 1, abajo = salaActual.alto;
+  const limites = conHoja ? salaActual.hoja : salaActual;
+  let derecha = limites.ancho + 1, abajo = limites.alto;
   function incluir(c) {
     izquierda = Math.min(izquierda, c.x);
     arriba = Math.min(arriba, c.y);
@@ -733,7 +734,7 @@ function calcularEncuadre() {
     if (w / h < proporcion) {
       const ancho = h * proporcion;
       // Centrar el papel si sobra espacio, sin recortar sus rotulos laterales.
-      const centro = (1 + salaActual.ancho / 2) * PASO;
+      const centro = (1 + limites.ancho / 2) * PASO;
       x = conHoja ? Math.max(x + w - ancho, Math.min(x, centro - ancho / 2)) : x - (ancho - w) / 2;
       w = ancho;
     } else {

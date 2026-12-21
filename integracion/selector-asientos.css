@@ -722,6 +722,23 @@ dialog.interfaz-zonas form > .campos-diseno { display: grid; grid-template-colum
 .cuadricula-hoja svg { width: 21px; height: 21px; stroke: currentColor; fill: none; stroke-width: 1.6; }
 #grupo-hoja label { display: flex; align-items: center; gap: 5px; min-height: 36px; font-size: 12px; color: var(--texto-tenue); cursor: pointer; }
 .compacto #grupo-hoja label { min-height: 44px; }
+#dimensiones-hoja { display: grid; gap: 8px; padding-bottom: 14px; margin-bottom: 12px;
+  border-bottom: 1px solid var(--borde-suave); color: var(--texto-tenue); font-size: 12px; }
+.lados-hoja { display: grid; grid-template-columns: minmax(0,1fr) auto minmax(0,1fr); gap: 8px; align-items: end; }
+.lados-hoja span { line-height: 36px; }
+#grupo-hoja .lados-hoja label { flex-direction: column; align-items: stretch; }
+#dimensiones-hoja :is(select,input,button) { box-sizing: border-box; min-width: 0; width: 100%; min-height: 36px;
+  margin: 0; padding: 6px 9px; font: inherit; font-size: 13px; border: 1px solid var(--borde); border-radius: 8px;
+  color: var(--texto); background: var(--fondo-control); }
+#dimensiones-hoja :is(select,button:enabled) { cursor: pointer; }
+#dimensiones-hoja button:enabled:hover { border-color: var(--realce); }
+#dimensiones-hoja button:disabled { opacity: .6; }
+#dimensiones-hoja input { font-variant-numeric: tabular-nums; }
+#limites-hoja { color: var(--texto-apagado); }
+.compacto #dimensiones-hoja :is(select,input,button) { min-height: 44px; }
+#aviso-hoja:empty { display: none; }
+#aviso-hoja { color: var(--rojo); line-height: 1.4; }
+.editando .lateral #aplicar-hoja:enabled { color: var(--fondo); background: var(--realce); border-color: var(--realce); }
 #estilos-asiento { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 6px; }
 .editando .lateral #estilos-asiento button {
   position: relative; display: grid; justify-items: center; gap: 5px; margin: 0; padding: 8px 1px; border-radius: 9px; }

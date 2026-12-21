@@ -63,7 +63,7 @@ function actualizarAforo(sala) {
   // «de 12 butacas» solo si todas las filas ocupan el ancho de la sala.
   const todasAnchas = bandasDeFilas.every((b) => !b.profundidad);
   document.getElementById('aforo').textContent = [
-    'Sala de ' + sala.ancho + ' columnas',
+    'Sala de ' + sala.hoja.ancho + ' columnas',
     !filas ? 'sin filas' : todasAnchas ? plural(filas, 'fila', 'filas') + ' de ' + sala.columnas.length + ' butacas'
       : plural(filas, 'fila', 'filas') + ' en bandas',
     mesas.length ? plural(mesas.length, 'mesa', 'mesas') : 'sin mesas',
@@ -437,7 +437,7 @@ selector.addEventListener('change', () => {
   redibujar(selector.value);
   if (selector.value !== 'mapa-en-blanco') return;
   cambiarModo('editor');
-  anunciar('Mapa en blanco de ' + salaActual.ancho + ' × ' + salaActual.alto + ': agrega espacios, bloques de ' +
+  anunciar('Mapa en blanco de ' + salaActual.hoja.ancho + ' × ' + salaActual.hoja.alto + ': agrega espacios, bloques de ' +
            'filas, mesas o el escenario, y guárdalo con un nombre en «Mis mapas».');
 });
 redibujar(selector.value);

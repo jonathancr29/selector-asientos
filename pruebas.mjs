@@ -1086,7 +1086,7 @@ test('fase 5: fila compartida entre sectores y palco exportan ubicacion completa
   const api = cargar(); const p = recintoFisico(api);
   const mapa = api.mapaDesdePlano('Teatro físico',p,null);
   const r = api.exportarLugaresDeMapa(mapa);
-  assert.equal(r.errores,undefined); assert.equal(mapa.version,8); assert.equal(r.catalogo.version,5);
+  assert.equal(r.errores,undefined); assert.equal(mapa.version,9); assert.equal(r.catalogo.version,5);
   assert.ok(api.butacas.filter((b)=>b.grupo?.tipo==='palco').every((b)=>b.fila===null&&b.numeroMesa===null));
   assert.equal(r.catalogo.lugares.length,11);
   assert.deepEqual(api.miembrosFisicos(p,'fila','fila1'),['F1-1-1','F1-1-2','F2-1-1','F2-1-2']);
@@ -2397,7 +2397,7 @@ test('un mapa guarda el diseño y las bloqueadas, pero no la ocupacion', () => {
   const mapa = api.mapaDesdePlano('Salón Jardín', editado, '2026-09-16T18:30:00Z', ids);
 
   assert.equal(mapa.formato, api.FORMATO_MAPA);
-  assert.equal(mapa.version, 8);
+  assert.equal(mapa.version, 9);
   assert.deepEqual(mapa.distribucion, { bloques: [4, 4, 4], pasillos: [1, 1] });
   assert.equal(mapa.pasillos, undefined);
   const texto = JSON.stringify(mapa);
@@ -2439,7 +2439,7 @@ test('validarMapa rechaza archivos que no son mapas o traen datos no validos', (
   assert.deepEqual(api.validarMapa(null).errores, ['el archivo no contiene un mapa']);
   assert.deepEqual(api.validarMapa([1, 2]).errores, ['el archivo no contiene un mapa']);
   assert.deepEqual(con((m) => { m.formato = 'otra-cosa'; }), ['no es un mapa de este selector de asientos']);
-  assert.deepEqual(con((m) => { m.version = 9; }), ['versión de mapa no compatible (9)']);
+  assert.deepEqual(con((m) => { m.version = 10; }), ['versión de mapa no compatible (10)']);
   assert.ok(con((m) => { m.nombre = '   '; }).includes('el nombre debe tener entre 1 y 80 caracteres'));
   assert.ok(con((m) => { m.distribucion.pasillos = [1]; }).includes('columnas: con 3 bloques hacen falta 2 anchos de pasillo'));
   assert.ok(con((m) => { delete m.distribucion; }).includes('columnas: faltan los bloques o los pasillos'));
@@ -2656,7 +2656,7 @@ test('un mapa guarda las columnas y un mapa de la version 1 se sigue leyendo', (
   delete viejo.distribucion;
   const { mapa: convertido, errores } = api.validarMapa(viejo);
   assert.equal(errores, undefined);
-  assert.equal(convertido.version, 8);
+  assert.equal(convertido.version, 9);
   assert.deepEqual(convertido.distribucion, { bloques: [4, 9], pasillos: [1] });
   assert.equal(convertido.pasillos, undefined);
 });
@@ -3272,8 +3272,164 @@ test('capas y seleccion de bandas por celda: clic a clic se sube por el arbol', 
 
 // --- Mapa en blanco: lienzo, espacios y escenario opcional ---------------------
 
+test('hoja: los dos lados tienen limites independientes sin alterar el plano original', () => {
+  const a = cargar(), tipo = 'mapa-en-blanco';
+  const sala = a.generarPlano(tipo), plano = a.planoDesdeSala(tipo, sala);
+  const antes = structuredClone(plano);
+  for (const n of [4,301,5.5,NaN,Infinity,null,'20']) {
+    assert.match(a.cambiarTamanoHoja(plano,sala,n,20).motivo,/enteros/);
+    assert.match(a.cambiarTamanoHoja(plano,sala,20,n).motivo,/enteros/);
+  }
+  for (const [ancho,alto] of [[5,5],[5,300],[300,5],[300,300]]) {
+    const nuevo = a.cambiarTamanoHoja(plano,sala,ancho,alto);
+    const otra = a.generarPlano(tipo,nuevo);
+    assert.deepEqual(otra.hoja,{ancho,alto});
+    assert.equal(otra.errorDeBandas || null,null);
+    assert.equal(a.butacas.length,0);
+    assert.deepEqual(a.planoDesdeSala(tipo,otra).hoja,{ancho,alto});
+    const p = {id:'B1',tipo:'butaca',x:ancho,y:alto-1,giro:0};
+    assert.equal(a.motivoNoCabe(otra,new Map(),p),null);
+    assert.ok(a.motivoNoCabe(otra,new Map(),{...p,x:ancho+1}));
+    assert.ok(a.motivoNoCabe(otra,new Map(),{...p,y:alto}));
+    assert.ok(a.fueraDeSala(otra,ancho+1,0));
+    assert.equal(a.fueraDeSala(otra,ancho,alto-1),false);
+    const mapa = a.mapaDesdePlano('Extremos',nuevo,'');
+    assert.deepEqual(a.validarMapa(mapa).mapa.hoja,{ancho,alto});
+  }
+  assert.deepEqual(plano,antes);
+});
+
+test('hoja: ampliar conserva distribucion, escenario, inventario, ocupacion y pasillos', () => {
+  const a = cargar(), tipo = 'mixta-ambos';
+  const sala = a.generarPlano(tipo), plano = a.planoDesdeSala(tipo,sala);
+  const foto = () => a.butacas.map(b=>[b.id,b.x,b.y,b.fila,b.numero,b.zona,b.estado]);
+  a.generarPlano(tipo,plano);
+  const antes = foto();
+  const nuevo = a.cambiarTamanoHoja(plano,sala,70,55);
+  const otra = a.generarPlano(tipo,nuevo);
+  assert.deepEqual(foto(),antes);
+  for (const k of ['bandas','escenario','mesas','distribucion','identidadFisica']) assert.deepEqual(nuevo[k],plano[k]);
+  const mesa = {id:'M7',x:67,y:50,largo:2,giro:0};
+  assert.equal(a.motivoNoCabe(otra,new Map(),mesa),null);
+  assert.match(a.motivoNoCabe(otra,new Map(),{...mesa,x:5}),/pasillo/);
+  assert.match(a.cambiarTamanoHoja(nuevo,otra,70,sala.alto-1).motivo,/contenido/);
+  const mapa = a.mapaDesdePlano('Sala',nuevo,'');
+  assert.match(a.validarMapa({...mapa,hoja:{ancho:69,alto:19}}).errores.join(),/bandas/);
+  assert.equal(a.agregarLateral(nuevo,otra,'izquierdo').hoja.ancho,77);
+  assert.equal(nuevo.hoja.ancho,70);
+  assert.match(a.agregarLateral({...nuevo,hoja:{ancho:294,alto:55}},otra,'derecho').motivo,/máximo/);
+});
+
+test('hoja: minimo por pieza, escenario, fila libre y region girada', () => {
+  const a = cargar(), tipo = 'mapa-en-blanco';
+  const sala = a.generarPlano(tipo), plano = a.planoDesdeSala(tipo,sala);
+  plano.escenario = {x:4,y:3,ancho:16,alto:2};
+  plano.formas = [{id:'P1',tipo:'forma',forma:'pista',x:3,y:14,ancho:5,alto:3}];
+  assert.deepEqual(a.minimoHoja(plano,sala),{ancho:19,alto:17});
+  assert.match(a.cambiarTamanoHoja(plano,sala,18,17).motivo,/19 × 17/);
+  const corto = a.cambiarTamanoHoja(plano,sala,19,17);
+  assert.equal(a.primeraPiezaQueNoCabe(a.generarPlano(tipo,corto)),null);
+  const p = {tipo:'filas',id:'F1',x:22.2,y:10,ancho:3,filas:1,giro:15,geometria:a.geometriaInicial()};
+  const minimo = a.minimoHoja({...plano,bloquesFilas:[p]},sala);
+  assert.ok(minimo.ancho>22);
+  assert.equal(a.motivoNoCabe(sala,new Map(),p),null);
+  assert.ok(a.motivoNoCabe({...sala,hoja:{ancho:minimo.ancho-1,alto:20}},new Map(),p));
+  const region = {id:'region1',nombre:'Palco',x:21,y:14,ancho:5,alto:8,giro:90};
+  plano.regionesLibres = [region];
+  assert.deepEqual(a.minimoHoja(plano,sala),{ancho:20,alto:19});
+  assert.match(a.cambiarTamanoHoja(plano,sala,20,18).motivo,/contenido/);
+  const ajustado = a.cambiarTamanoHoja(plano,sala,20,19);
+  assert.match(a.cambiarRegion(ajustado,sala,region.id,{x:1}).motivo,/región/);
+  const mapa = a.mapaDesdePlano('Regiones',ajustado,'');
+  mapa.regionesLibres[0].y++;
+  assert.match(a.validarMapa(mapa).errores.join(),/región/);
+});
+
+test('hoja: solo se recorta el espacio sin referencias y se usa todo el ancho nuevo', () => {
+  const a = cargar(), tipo = 'mapa-en-blanco';
+  const sala = a.generarPlano(tipo), plano = a.planoDesdeSala(tipo,sala);
+  for (const valores of [{guias:true},{zona:'luneta'}]) {
+    const protegido = {...plano,bandas:[{...plano.bandas[0],...valores}]};
+    assert.match(a.cambiarTamanoHoja(protegido,sala,29,20).motivo,/30 × 20/);
+  }
+  const mapa = a.mapaDesdePlano('Fondo',plano,'');
+  assert.match(a.validarMapa({...mapa,hoja:{ancho:29,alto:20}}).errores.join(),/bandas/);
+  const minimo = a.cambiarTamanoHoja(plano,sala,5,5);
+  const region = a.agregarRegion(minimo,'General').regionesLibres[0];
+  assert.deepEqual([region.ancho,region.alto],[5,5]);
+  const grande = a.cambiarTamanoHoja(plano,sala,80,40);
+  const otra = a.generarPlano(tipo,grande);
+  assert.equal(a.agregarEscenario(grande,otra).escenario.ancho,80);
+  const p = {id:'B1',tipo:'butaca',x:83,y:39,giro:0};
+  assert.equal(a.colocarCerca(otra,new Map(),p).x,80);
+  const r = {id:'region1',x:1,y:0,ancho:9,alto:8,giro:90};
+  assert.match(a.cambiarTamanoHoja({...plano,regionesLibres:[r]},sala,60,40).motivo,/región/);
+  r.giro = 0; r.x = 2.1; r.y = 3.2;
+  assert.deepEqual(a.minimoHoja({...plano,regionesLibres:[r]},sala),{ancho:11,alto:12});
+});
+
+test('hoja: los tamanos heredados fuera del intervalo se abren sin recortar ni normalizar', () => {
+  const a = cargar(), tipo = 'mapa-en-blanco';
+  const plano = a.planoDesdeSala(tipo,a.generarPlano(tipo));
+  plano.distribucion.bloques = [3];
+  plano.bandas = Array.from({length:8},(_,i)=>({id:'banda'+(i+1),tipo:'espacio',alto:40}));
+  plano.siguienteBanda = 9;
+  const viejo = {...a.mapaDesdePlano('Antiguo',plano,''),version:8};
+  const leido = a.validarMapa(viejo).mapa;
+  assert.equal(leido.hoja,undefined);
+  const sala = a.generarPlano(a.definicionDeMapa(leido));
+  assert.deepEqual(sala.hoja,{ancho:3,alto:320});
+  assert.match(a.cambiarTamanoHoja(leido,sala,5,300).motivo,/320/);
+});
+
+test('hoja: niveles independientes y rechazo de datos corruptos en ambos pisos', () => {
+  const a = cargar(), tipo = 'mapa-en-blanco';
+  const sala = a.generarPlano(tipo), plano = a.planoDesdeSala(tipo,sala);
+  const bajo = a.cambiarTamanoHoja(plano,sala,75,50);
+  const alto = a.agregarNivel(bajo,'Palcos');
+  assert.equal(alto.hoja,undefined);
+  const arriba = a.generarPlano(tipo,alto);
+  assert.deepEqual(arriba.hoja,{ancho:30,alto:30});
+  const segundo = a.cambiarTamanoHoja(alto,arriba,16,12);
+  const mapa = a.mapaDesdePlano('Dos niveles',segundo,'');
+  const leido = a.validarMapa(JSON.parse(JSON.stringify(mapa))).mapa;
+  assert.deepEqual(leido.hoja,{ancho:75,alto:50});
+  assert.deepEqual(leido.niveles[1].plano.hoja,{ancho:16,alto:12});
+  assert.deepEqual(a.generarPlano(a.definicionDeMapa(leido)).hoja,leido.hoja);
+  for (const hoja of [null,false,{},[],{ancho:301,alto:50},{ancho:30,alto:4},{ancho:30,alto:20.5}]) {
+    assert.match(a.validarMapa({...mapa,hoja}).errores.join(),/hoja/);
+    const copia = structuredClone(mapa);
+    copia.niveles[1].plano.hoja = hoja;
+    assert.match(a.validarMapa(copia).errores.join(),/Palcos.*hoja/);
+  }
+  const viejo = a.validarMapa({...mapa,version:8}).mapa;
+  assert.equal(viejo.hoja,undefined);
+  assert.equal(viejo.niveles[1].plano.hoja,undefined);
+});
+
+test('hoja: la revision anterior conserva su huella y la personalizada queda congelada', () => {
+  const a = cargar(), anterior = ejemploConector().mapa;
+  const leido = a.validarMapa(anterior).mapa;
+  assert.equal(leido.version,9);
+  assert.equal(leido.hoja,undefined);
+  assert.equal(leido.revisionFisica.huella,anterior.revisionFisica.huella);
+  const sala = a.generarPlano(a.definicionDeMapa(leido));
+  assert.deepEqual(sala.hoja,{ancho:sala.ancho,alto:sala.alto});
+  assert.match(a.cambiarTamanoHoja(leido,sala,90,90).motivo,/borrador/);
+  const nuevo = {...leido,hoja:{ancho:90,alto:90}};
+  assert.match(a.validarMapa(nuevo).errores.join(),/modificada/);
+  nuevo.revisionFisica.estado = 'borrador';
+  const congelado = a.publicarRevisionFisica(nuevo).mapa;
+  assert.deepEqual(a.validarMapa(congelado).mapa.hoja,nuevo.hoja);
+  congelado.hoja.alto++;
+  assert.match(a.validarMapa(congelado).errores.join(),/modificada/);
+});
+
 const conLienzo = (api, preparar = (plano) => plano) => {
   const { plano } = planoDe(api, 'mapa-en-blanco');
+  // Estos recorridos usan la geometria del lienzo anterior a la version 9.
+  plano.distribucion.bloques = [20];
+  plano.bandas[0].alto = 10;
   const nuevo = preparar(plano);
   return { plano: nuevo, sala: api.generarPlano('mapa-en-blanco', nuevo) };
 };
@@ -3386,14 +3542,14 @@ test('diseno: el asistente conserva ceros, pasa de Z a AA y detecta etiquetas du
   assert.match(numerar('Z','09').motivo,/AA · 10/);
 });
 
-test('el mapa en blanco es un lienzo de 20 × 10 sin pasillos, sin escenario y vacio', () => {
+test('el mapa en blanco es un lienzo de 30 × 20 sin pasillos, sin escenario y vacio', () => {
   const api = cargar();
-  const { plano, sala } = conLienzo(api);
-  assert.deepEqual([sala.ancho, sala.alto, sala.columnas.length, sala.lienzo], [20, 10, 20, true]);
+  const { plano, sala } = planoDe(api, 'mapa-en-blanco');
+  assert.deepEqual([sala.ancho, sala.alto, sala.columnas.length, sala.lienzo], [30, 20, 30, true]);
   assert.deepEqual([api.butacas.length, api.mesas.length, api.bloquesFilas.length, api.escenario.ausente], [0, 0, 0, true]);
   assert.deepEqual(api.muebles.map((m) => m.tipo), ['subtitulo']);   // ni escenario ni rotulos
-  assert.deepEqual(resumenBandas(sala), ['Espacio@0+10']);
-  assert.deepEqual([plano.escenario, plano.lienzo, plano.bandas], [null, true, [{ id: 'espacio', tipo: 'espacio', alto: 10 }]]);
+  assert.deepEqual(resumenBandas(sala), ['Espacio@0+20']);
+  assert.deepEqual([plano.escenario, plano.lienzo, plano.bandas], [null, true, [{ id: 'espacio', tipo: 'espacio', alto: 20 }]]);
   // Sin escenario nada ocupa celdas: una mesa cabe en la esquina.
   assert.equal(api.celdasOcupadas(null).size, 0);
   assert.equal(api.primeraPiezaQueNoCabe(sala), null);
@@ -3479,7 +3635,7 @@ test('mapas version 3: lienzo, sin escenario y espacios con guias, y se validan 
   const { plano } = conLienzo(api, (p) => api.agregarBanda(api.alternarGuias(p, 'espacio'), 'espacio', 20));
   const mapa = JSON.parse(JSON.stringify(api.mapaDesdePlano('Salón de eventos', plano, null)));
   assert.deepEqual([mapa.version, mapa.lienzo, mapa.escenario, mapa.bandas],
-    [8, true, null, [{ id: 'espacio', tipo: 'espacio', alto: 10, guias: true }, { id: 'banda1', tipo: 'espacio', alto: 4 }]]);
+    [9, true, null, [{ id: 'espacio', tipo: 'espacio', alto: 10, guias: true }, { id: 'banda1', tipo: 'espacio', alto: 4 }]]);
   const { mapa: leido, errores } = api.validarMapa(mapa);
   assert.equal(errores, undefined);
   assert.deepEqual([leido.lienzo, leido.escenario, leido.bandas[0].guias], [true, null, true]);
@@ -3705,7 +3861,7 @@ test('migracion v1-v4 conserva identidad y antecedentes sin activar tarifas ni c
     const esperado = plano.mesas.map((m) => [m.id, m.x, m.y]);
     const salida = api.validarMapa(viejo);
     assert.equal(salida.errores, undefined);
-    assert.equal(salida.mapa.version, 8);
+    assert.equal(salida.mapa.version, 9);
     assert.deepEqual(salida.mapa.mesas.map((m) => [m.id, m.x, m.y]), esperado);
     assert.ok(salida.mapa.zonas.every((z) => !('precio' in z)));
     assert.ok(salida.mapa.mesas.every((m) => !('completa' in m)));
@@ -4384,7 +4540,7 @@ test('mapas version 4: la zona de una mesa y la de una banda de mesas son opcion
   // Un mapa de la version 3: sus mesas no traian zona y pasan a heredar la de su banda.
   const viejo = { ...JSON.parse(JSON.stringify(api.mapaDesdePlano('Viejo', plano, null))), version: 3 };
   const leidoViejo = api.validarMapa(viejo).mapa;
-  assert.equal(leidoViejo.version, 8);
+  assert.equal(leidoViejo.version, 9);
   api.generarPlano(api.registrarMapa(leidoViejo));
   assert.equal(api.butacas.find((b) => b.id === 'M1-N1').zona, 'mesas');
 });
@@ -4978,6 +5134,7 @@ test('los documentos citan los topes que de verdad tiene el codigo', () => {
     ['BUTACAS_MAXIMAS', miles(api.BUTACAS_MAXIMAS) + ' lugares'],
     ['BUTACAS_MAXIMAS', miles(api.BUTACAS_MAXIMAS) + ' butacas'],
     ['ANCHO_MAXIMO', api.ANCHO_MAXIMO + ' columnas'],
+    ['LADO_MAXIMO_HOJA', api.LADO_MINIMO_HOJA + ' a ' + api.LADO_MAXIMO_HOJA + ' celdas por lado'],
     ['ZONAS_MAXIMAS', api.ZONAS_MAXIMAS + ' zonas'],
     ['BUTACAS_POR_BLOQUE', '1 a ' + api.BUTACAS_POR_BLOQUE + ' butacas'],
     ['BLOQUES_MAXIMOS', '1 a ' + api.BLOQUES_MAXIMOS + ' bloques'],

@@ -213,8 +213,12 @@ const mixta = (pasillos, nombre) => ({
 // Un lienzo: sin pasillos (una sola columna de bloques; el pasillo es el hueco que
 // se deja entre piezas), sin escenario y con un solo espacio vacio. Su ancho se
 // cambia con cambiarAnchoLienzo.
-const ANCHO_LIENZO = 20;
-const ALTO_LIENZO = 10;
+const ANCHO_LIENZO = 30;
+const ALTO_LIENZO = 20;
+const LADO_MINIMO_HOJA = 5;
+const LADO_MAXIMO_HOJA = 300;
+const ladoDeHojaValido = n => esEntero(n, LADO_MINIMO_HOJA, LADO_MAXIMO_HOJA);
+const datosHoja = p => p.hoja ? { hoja: { ancho: p.hoja.ancho, alto: p.hoja.alto } } : {};
 const TIPOS_DE_SALA = {
   'mapa-en-blanco': {
     nombre: 'Mapa en blanco', grupo: 'Nuevo', lienzo: true,
@@ -1083,7 +1087,7 @@ function agregarSubtitulos(bandas) {
 // lo que guarda el editor para ese tipo: { bandas, mesas, bloquesFilas, bloqueadas,
 // distribucion, siguiente, siguienteBanda, siguienteBloque }. Sin plano, se usan las bandas del tipo y sus mesas (las
 // guardadas si es un mapa, las automaticas si es una plantilla).
-const CAMPOS_DE_NIVEL = ['distribucion', 'bandas', 'mesas', 'bloquesFilas', 'formas', 'butacasSueltas', 'escenario', 'lienzo', 'regionesLibres'];
+const CAMPOS_DE_NIVEL = ['distribucion', 'bandas', 'mesas', 'bloquesFilas', 'formas', 'butacasSueltas', 'escenario', 'lienzo', 'regionesLibres', 'hoja'];
 const copiarDatos = (dato) => JSON.parse(JSON.stringify(dato));
 const geometriaDeNivel = (plano) => copiarDatos(Object.fromEntries(CAMPOS_DE_NIVEL.filter((k) => plano[k] !== undefined).map((k) => [k, plano[k]])));
 const nivelesDe = (plano) => plano.niveles || [{ id: 'n1', nombre: 'Planta baja' }];
@@ -1178,7 +1182,7 @@ function generarPlano(tipo, plano = null) {
   const lista = [];
   let sala;
   for (const n of [...niveles.filter((n) => n.id !== activo), niveles.find((n) => n.id === activo)]) {
-    const local = n.id === activo ? dato : { ...dato, ...n.plano };
+    const local = n.id === activo ? dato : { ...dato, ...n.plano, hoja: n.plano?.hoja, lienzo: n.plano?.lienzo };
     nivelGenerado = n.id;
     sala = generarPlanoNivel(definicion, n.id === activo && !plano ? null : local);
     sala.nivel = n.id;
@@ -1198,7 +1202,7 @@ function generarPlano(tipo, plano = null) {
   butacas.length = 0; butacas.push(...lista);
   aplicarEstructuraFisica(dato);
   nivelGenerado = activo;
-  sala.datosNiveles = { niveles: copiarDatos(niveles), nivelEnEdicion: activo,
+  sala.datosNiveles = { ...datosHoja(dato), niveles: copiarDatos(niveles), nivelEnEdicion: activo,
     siguienteNivel: dato.siguienteNivel || 2, siguienteRegion: dato.siguienteRegion || 1,
     regionesLibres: copiarDatos(dato.regionesLibres || []) };
   sala.registroFisico = { ...(sala.registroFisico || {}), ...estructuraFisicaDe(dato) };
@@ -1235,9 +1239,13 @@ function generarPlanoNivel(tipo, plano = null) {
     if (banda.tipo === 'filas') agregarFilas(banda, columnasDeBanda(sala, banda), sala.ancho);
     if (banda.tipo === 'espacio' && banda.guias) agregarGuias(banda, sala.ancho);
   }
-  sala.lienzo = Boolean((plano && plano.lienzo) || definicion.lienzo);
+  sala.lienzo = Boolean((plano || definicion).lienzo);
+  // La distribucion sigue definiendo filas, pasillos y escenario automaticos.
+  sala.hoja = datosHoja(plano || definicion).hoja || { ancho: sala.ancho, alto: sala.alto };
+  if (sala.ancho > sala.hoja.ancho || sala.alto > sala.hoja.alto) {
+    sala.errorDeBandas ||= 'las bandas necesitan ' + sala.ancho + ' × ' + sala.alto + ' celdas. Amplía primero la hoja';
+  }
   agregarSubtitulos(sala.bandas);
-  const y = sala.alto;
 
   // El escenario: el del plano o el del mapa; si no dicen nada, la franja de la
   // banda «escenario» a todo el ancho de la sala. 'null' es que no hay escenario.
@@ -1318,7 +1326,7 @@ function generarPlanoNivel(tipo, plano = null) {
 
   // Filas de la rejilla donde puede haber piezas: toda la sala. El escenario
   // ocupa sus celdas, asi que nada se le pone encima.
-  sala.filas = { min: 0, max: y - 1 };
+  sala.filas = { min: 0, max: sala.hoja.alto - 1 };
   return sala;
 }
 
@@ -1395,6 +1403,8 @@ function ocuparPieza(ocupadas, pieza, nombre) {
   for (const r of rectangulosDePieza(pieza)) ocuparRectangulo(ocupadas, r, nombre);
 }
 
+const anchoUtil = sala => sala.hoja?.ancho ?? sala.ancho;
+
 // Devuelve null si la pieza (una configuracion con x, y) cabe, o el motivo por el
 // que no. Una mesa nunca queda partida por un pasillo; un bloque de filas si puede
 // ocupar columnas de pasillo: sus pasillos son el espacio que se deja entre bloques.
@@ -1402,7 +1412,7 @@ function motivoNoCabe(sala, ocupadas, pieza, ignorar = null) {
   if (pieza.geometria) {
     const propia = new Map();
     for (const r of rectangulosDePieza(pieza)) {
-      if (r.x < 1 - 1e-7 || r.x + r.ancho > sala.ancho + 1 + 1e-7 || r.y < sala.filas.min - 1e-7 || r.y + r.alto > sala.filas.max + 1 + 1e-7) return 'se sale de la sala';
+      if (r.x < 1 - 1e-7 || r.x + r.ancho > anchoUtil(sala) + 1 + 1e-7 || r.y < sala.filas.min - 1e-7 || r.y + r.alto > sala.filas.max + 1 + 1e-7) return 'se sale de la sala';
       if (choqueDeRectangulo(propia, r)) return 'sus butacas se solapan';
       const choque = choqueDeRectangulo(ocupadas, r, ignorar);
       if (choque) return 'choca con ' + choque;
@@ -1416,10 +1426,10 @@ function motivoNoCabe(sala, ocupadas, pieza, ignorar = null) {
   for (let dy = 0; dy < alto; dy++) {
     for (let dx = 0; dx < ancho; dx++) {
       const cx = pieza.x + dx, cy = pieza.y + dy;
-      if (cx < 1 || cx > sala.ancho || cy < sala.filas.min || cy > sala.filas.max) {
+      if (cx < 1 || cx > anchoUtil(sala) || cy < sala.filas.min || cy > sala.filas.max) {
         return 'se sale de la sala';
       }
-      if (respetaPasillos && !sala.columnas.includes(cx)) return 'cae sobre un pasillo';
+      if (respetaPasillos && cx <= sala.ancho && !sala.columnas.includes(cx)) return 'cae sobre un pasillo';
       const quien = choqueDeRectangulo(ocupadas, { x: cx, y: cy, ancho: 1, alto: 1 }, ignorar);
       if (quien) return 'choca con ' + quien;
     }
@@ -1428,7 +1438,7 @@ function motivoNoCabe(sala, ocupadas, pieza, ignorar = null) {
 }
 
 const fueraDeSala = (sala, x, y) =>
-  x < 1 || x > sala.ancho || y < sala.filas.min || y > sala.filas.max;
+  x < 1 || x > anchoUtil(sala) || y < sala.filas.min || y > sala.filas.max;
 
 // Para el teclado: el primer sitio donde cabe avanzando en (dx, dy). Salta por
 // encima de pasillos y otras mesas, que con el raton se cruzan sin mas.
@@ -1453,7 +1463,7 @@ function colocarCerca(sala, ocupadas, mesa) {
   }
   const { ancho, alto } = huellaDe(mesa);
   const dentro = (v, min, max) => Math.min(Math.max(v, min), Math.max(min, max));
-  const metida = { ...mesa, x: dentro(mesa.x, 1, sala.ancho - ancho + 1),
+  const metida = { ...mesa, x: dentro(mesa.x, 1, anchoUtil(sala) - ancho + 1),
                    y: dentro(mesa.y, sala.filas.min, sala.filas.max - alto + 1) };
   if ((metida.x !== mesa.x || metida.y !== mesa.y) && !motivoNoCabe(sala, ocupadas, metida)) return metida;
   return { motivo: motivoNoCabe(sala, ocupadas, mesa) };
@@ -1520,7 +1530,7 @@ const alternarUnLado = (mesa) => anclarTablero(mesa, { ...mesa, unLado: !mesa.un
 // Primer sitio libre para una mesa nueva, recorriendo la sala por filas.
 function buscarSitioLibre(sala, ocupadas, config) {
   for (let y = sala.filas.min; y <= sala.filas.max; y++) {
-    for (let x = 1; x <= sala.ancho; x++) {
+    for (let x = 1; x <= anchoUtil(sala); x++) {
       if (!motivoNoCabe(sala, ocupadas, { ...config, x, y })) return { ...config, x, y };
     }
   }
@@ -1550,6 +1560,7 @@ function primeraPiezaQueNoCabe(sala) {
 const copiarPlano = (plano) => ({
   ...plano, ...estructuraFisicaDe(plano), bandas: copiarBandas(plano.bandas),
   ...(plano.niveles ? { niveles: copiarDatos(plano.niveles) } : {}),
+  ...datosHoja(plano),
   regionesLibres: copiarDatos(plano.regionesLibres || []),
   ...(plano.zonas ? { zonas: copiarZonas(plano.zonas) } : {}),
   ...(plano.zonasDeAsiento ? { zonasDeAsiento: { ...plano.zonasDeAsiento } } : {}),
@@ -1818,7 +1829,7 @@ function quitarEscenario(plano) {
 // cabe, si no de 8 o de 4 columnas. Usa las celdas de la sala generada desde 'plano'.
 function agregarEscenario(plano, sala) {
   const ocupadas = celdasOcupadas(null);
-  for (const ancho of [...new Set([sala.ancho, Math.min(8, sala.ancho), Math.min(4, sala.ancho)])]) {
+  for (const ancho of [...new Set([anchoUtil(sala), Math.min(8, anchoUtil(sala)), Math.min(4, anchoUtil(sala))])]) {
     const sitio = buscarSitioLibre(sala, ocupadas, { id: 'escenario', tipo: 'escenario', x: 0, y: 0, ancho, alto: 2 });
     if (sitio) {
       const nuevo = copiarPlano(plano);
@@ -1827,6 +1838,65 @@ function agregarEscenario(plano, sala) {
     }
   }
   return { motivo: 'no hay un hueco libre de 4 × 2 celdas para el escenario' };
+}
+
+// Un unico espacio sin guias ni zona es el fondo del lienzo en blanco.
+const espacioRecortable = plano => plano.lienzo && plano.bandas.length === 1 &&
+  plano.bandas[0].tipo === 'espacio' && !plano.bandas[0].guias && !plano.bandas[0].zona;
+
+function extremosRegion(r) {
+  const esquinas = [rotarPunto(r.ancho, 0, r.giro), rotarPunto(0, r.alto, r.giro), rotarPunto(r.ancho, r.alto, r.giro)];
+  const xs = [0, ...esquinas.map(p => p.x)], ys = [0, ...esquinas.map(p => p.y)];
+  return { x: r.x + Math.min(...xs), y: r.y + Math.min(...ys),
+    derecha: r.x + Math.max(...xs) - 1, abajo: r.y + Math.max(...ys) };
+}
+function regionFueraDeHoja(r, hoja) {
+  const e = extremosRegion(r);
+  return e.x < 1 - 1e-7 || e.y < -1e-7 || e.derecha > hoja.ancho + 1e-7 || e.abajo > hoja.alto + 1e-7;
+}
+
+// La esquina superior izquierda permanece fija. Medir la huella real incluye
+// las correcciones de las filas curvas y el giro de las regiones libres.
+function minimoHoja(plano, sala) {
+  let ancho = LADO_MINIMO_HOJA, alto = LADO_MINIMO_HOJA;
+  function incluir(derecha, abajo) {
+    ancho = Math.max(ancho, Math.ceil(derecha - 1e-7));
+    alto = Math.max(alto, Math.ceil(abajo - 1e-7));
+  }
+  if (!espacioRecortable(plano)) incluir(sala.ancho, sala.alto);
+  for (const pieza of piezasDe(plano)) {
+    const p = pieza === plano.escenario ? { ...pieza, tipo: 'escenario' } : pieza;
+    for (const r of rectangulosDePieza(p)) incluir(r.x + r.ancho - 1, r.y + r.alto);
+  }
+  for (const r of plano.regionesLibres || []) {
+    const e = extremosRegion(r);
+    incluir(e.derecha, e.abajo);
+  }
+  return { ancho, alto };
+}
+
+function motivoTamanoHoja(plano, minimo, ancho, alto) {
+  if (plano.revisionFisica?.estado === 'publicada') return 'crea un borrador para cambiar la hoja';
+  if (!ladoDeHojaValido(ancho) || !ladoDeHojaValido(alto)) {
+    return 'usa números enteros de ' + LADO_MINIMO_HOJA + ' a ' + LADO_MAXIMO_HOJA + ' por lado';
+  }
+  if (ancho < minimo.ancho || alto < minimo.alto) {
+    return 'el contenido necesita al menos ' + minimo.ancho + ' × ' + minimo.alto + ' celdas';
+  }
+  if (plano.regionesLibres?.some(r => regionFueraDeHoja(r, { ancho, alto }))) return 'hay una región fuera de la hoja';
+  return null;
+}
+
+function cambiarTamanoHoja(plano, sala, ancho, alto) {
+  const motivo = motivoTamanoHoja(plano, minimoHoja(plano, sala), ancho, alto);
+  if (motivo) return { motivo };
+  const nuevo = copiarPlano(plano);
+  nuevo.hoja = { ancho, alto };
+  if (espacioRecortable(plano)) {
+    if (ancho < sala.ancho) nuevo.distribucion = { bloques: [ancho], pasillos: [] };
+    if (alto < sala.alto) nuevo.bandas[0].alto = alto;
+  }
+  return nuevo;
 }
 
 // Cambia el ancho de un lienzo. Las piezas se quedan donde estan: solo cambia el
@@ -1952,7 +2022,8 @@ function bloquearEnArea(plano, lista, area, bloquear) {
 // bandas de tipo 'espacio' (con 'guias') y el escenario ya no es banda obligatoria.
 // ---------------------------------------------------------------------------
 const FORMATO_MAPA = 'selector-asientos/mapa';
-const VERSION_MAPA = 8;
+// Version 9: dimensiones opcionales de hoja por nivel.
+const VERSION_MAPA = 9;
 
 // La ubicacion pertenece al inventario, nunca a un contenedor de dibujo.
 const TIPOS_FISICOS = {
@@ -2285,7 +2356,7 @@ function identidadDeMapa(dato, errores, idsZona) {
 
 // Comprobacion local de integridad, no firma de seguridad ni sustituto del servidor.
 function huellaRevision(mapa) {
-  const claves = ['niveles', 'regionesLibres', 'siguienteNivel', 'siguienteRegion', 'distribucion', 'bandas', 'mesas', 'bloquesFilas', 'formas', 'butacasSueltas', 'escenario', 'lienzo',
+  const claves = ['niveles', 'regionesLibres', 'siguienteNivel', 'siguienteRegion', 'distribucion', 'bandas', 'mesas', 'bloquesFilas', 'formas', 'butacasSueltas', 'escenario', 'lienzo', 'hoja',
     'bloqueadas', 'zonasDeAsiento', 'zonasFisicasConfirmadas', 'zonas', 'identidadFisica', 'idsRetirados', 'siguienteLugar', 'modoNumeracion',
     'siguiente', 'siguienteBanda', 'siguienteBloque', 'siguienteForma', 'siguienteButaca', 'siguienteZona',
     'sectores', 'filasFisicas', 'palcos', 'siguienteSector', 'siguienteFilaFisica', 'siguientePalco', 'entidadesRetiradas'];
@@ -2368,6 +2439,7 @@ function mapaDesdePlano(nombre, plano, guardado, idsExistentes = null) {
     formas: (plano.formas || []).map((f) => ({ ...f })),
     butacasSueltas: (plano.butacasSueltas || []).map((b) => ({ ...b })),
     ...(plano.escenario !== undefined ? { escenario: plano.escenario && { ...plano.escenario } } : {}),
+    ...datosHoja(plano),
     ...(plano.lienzo ? { lienzo: true } : {}),
     bloqueadas: (plano.bloqueadas || []).filter((id) => !idsExistentes || idsExistentes.has(id)),
     zonasDeAsiento: Object.fromEntries(Object.entries(plano.zonasDeAsiento || {})
@@ -2395,7 +2467,7 @@ const limpiarBandasParaMapa = (lista) => lista.map(({ ocupadas, bloqueadasAlFina
 
 const definicionDeMapa = (mapa) => ({
   ...estructuraFisicaDe(mapa),
-  nombre: mapa.nombre, grupo: GRUPO_MAPAS, lienzo: Boolean(mapa.lienzo), distribucion: mapa.distribucion, bandas: mapa.bandas,
+  ...datosHoja(mapa), nombre: mapa.nombre, grupo: GRUPO_MAPAS, lienzo: Boolean(mapa.lienzo), distribucion: mapa.distribucion, bandas: mapa.bandas,
   mesas: mapa.mesas, bloquesFilas: mapa.bloquesFilas, formas: mapa.formas, butacasSueltas: mapa.butacasSueltas,
   escenario: mapa.escenario, bloqueadas: mapa.bloqueadas, zonasDeAsiento: mapa.zonasDeAsiento,
   zonasFisicasConfirmadas: mapa.zonasFisicasConfirmadas,
@@ -2470,7 +2542,7 @@ function conservarEscenaGenerada(calcular) {
 function motivoDeCabecera(dato) {
   if (!dato || typeof dato !== 'object' || Array.isArray(dato)) return 'el archivo no contiene un mapa';
   if (dato.formato !== FORMATO_MAPA) return 'no es un mapa de este selector de asientos';
-  if (![1, 2, 3, 4, 5, 6, 7, VERSION_MAPA].includes(dato.version)) return 'versión de mapa no compatible (' + dato.version + ')';
+  if (![1, 2, 3, 4, 5, 6, 7, 8, VERSION_MAPA].includes(dato.version)) return 'versión de mapa no compatible (' + dato.version + ')';
   return motivoRecursosMapa(dato);
 }
 
@@ -2844,7 +2916,7 @@ function validarMapa(dato) {
   if (errores.length) return { errores };
   const entrada = { ...dato, version: 7, revisionFisica: { ...dato.revisionFisica, estado: 'borrador' } };
   // La revision completa se comprueba despues de limpiar tanto dibujo como pertenencias.
-  const r = validarMapaNiveles(entrada);
+  const r = validarMapaNiveles(entrada, dato.version >= 9);
   if (r.errores) return r;
   Object.assign(r.mapa, estructura, { revisionFisica: { recintoId: dato.revisionFisica.recintoId,
     numero: dato.revisionFisica.numero, estado: dato.revisionFisica.estado,
@@ -2855,7 +2927,7 @@ function validarMapa(dato) {
   return r;
 }
 
-function validarMapaNiveles(dato) {
+function validarMapaNiveles(dato, admiteHoja = false) {
   const cabecera = motivoDeCabecera(dato);
   if (cabecera) return { errores: [cabecera] };
   if (dato.version < 7) {
@@ -2890,10 +2962,11 @@ function validarMapaNiveles(dato) {
     for (const k of CAMPOS_DE_NIVEL) delete local[k];
     Object.assign(local, geometriaDeNivel(i ? n.plano : dato), { niveles: undefined, version: 6,
       identidadFisica: fisica, revisionFisica: { ...dato.revisionFisica, estado: 'borrador' } });
-    const resultado = validarMapaBase(local);
+    const resultado = validarMapaBase(local, admiteHoja);
     if (resultado.errores) { errores.push(...resultado.errores.map((e) => dato.niveles.length > 1 ? n.nombre + ': ' + e : e)); continue; }
     const m = resultado.mapa;
     m.regionesLibres = regionesDeMapa(local.regionesLibres, new Set(m.zonas.map((z) => z.id)), errores);
+    if (m.hoja && m.regionesLibres.some(r => regionFueraDeHoja(r, m.hoja))) errores.push(n.nombre + ': región fuera de la hoja');
     const aforoAcumulado = motivoDeAforo(Object.keys(identidad).length + Object.keys(m.identidadFisica).length);
     if (aforoAcumulado) return { errores: [aforoAcumulado] };
     for (const p of m.bloquesFilas) {
@@ -2938,7 +3011,8 @@ function agregarRegion(plano, nombre) {
   const nuevo = copiarPlano(plano);
   const id = 'region' + (nuevo.siguienteRegion || 1);
   nuevo.siguienteRegion = (nuevo.siguienteRegion || 1) + 1;
-  nuevo.regionesLibres.push({ id, nombre: nombre.trim(), x: 1, y: 0, ancho: 6, alto: 8, giro: 0 });
+  nuevo.regionesLibres.push({ id, nombre: nombre.trim(), x: 1, y: 0,
+    ancho: Math.min(6, plano.hoja?.ancho ?? 6), alto: Math.min(8, plano.hoja?.alto ?? 8), giro: 0 });
   return nuevo;
 }
 
@@ -2952,6 +3026,7 @@ function agregarLateral(plano, sala, lado) {
   const izquierda = lado === 'izquierdo';
   const ancho = 6;
   const margen = ancho + 1;
+  if (plano.hoja && plano.hoja.ancho + margen > LADO_MAXIMO_HOJA) return { motivo: 'el lateral supera el ancho máximo de la hoja' };
   const distribucion = distribucionDeSala(sala);
   const nuevaDistribucion = sala.lienzo ? { bloques: [sala.ancho + margen], pasillos: [] } : {
     bloques: izquierda ? [ancho, ...distribucion.bloques] : [...distribucion.bloques, ancho],
@@ -2962,6 +3037,7 @@ function agregarLateral(plano, sala, lado) {
   const nuevo = agregarRegion(plano, 'Lateral ' + lado);
   if (nuevo.motivo) return nuevo;
   nuevo.distribucion = nuevaDistribucion;
+  if (nuevo.hoja) nuevo.hoja.ancho += margen;
   const idBanda = () => 'banda' + nuevo.siguienteBanda++;
   for (const b of hojasDe(nuevo.bandas)) {
     if (b.ladoRotulo || !(b.tipo === 'filas' || (b.tipo === 'espacio' && b.guias))) continue;
@@ -2999,6 +3075,7 @@ function cambiarRegion(plano, sala, id, valores) {
   const r = { ...region, ...valores, giro: normalizarAngulo(valores.giro ?? region.giro) };
   const errores = [];
   regionesDeMapa([r], new Set(zonasDe(plano).map((z) => z.id)), errores);
+  if (plano.hoja && regionFueraDeHoja(r, plano.hoja)) return { motivo: 'la región se sale de la hoja' };
   if (errores.length) return { motivo: errores[0] };
   const nuevo = copiarPlano(plano);
   nuevo.regionesLibres = nuevo.regionesLibres.map((p) => p.id === id ? r : p);
@@ -3024,7 +3101,7 @@ function eliminarRegion(plano, id) {
   return nuevo;
 }
 
-function validarMapaBase(dato) {
+function validarMapaBase(dato, admiteHoja = false) {
   const cabecera = motivoDeCabecera(dato);
   if (cabecera) return { errores: [cabecera] };
   const errores = [];
@@ -3032,6 +3109,10 @@ function validarMapaBase(dato) {
   const nombre = typeof dato.nombre === 'string' ? dato.nombre.trim() : '';
   if (!nombre || nombre.length > 80) errores.push('el nombre debe tener entre 1 y 80 caracteres');
   const { distribucion, lienzo } = columnasDeMapa(dato, errores);
+  if (admiteHoja && dato.hoja !== undefined &&
+      (!ladoDeHojaValido(dato.hoja?.ancho) || !ladoDeHojaValido(dato.hoja?.alto))) {
+    errores.push('dimensiones de hoja inválidas: se requieren enteros de ' + LADO_MINIMO_HOJA + ' a ' + LADO_MAXIMO_HOJA);
+  }
   const zonasLimpias = zonasDeMapa(dato, errores);
   const idsZona = new Set(zonasLimpias.map((z) => z.id));
   // Desde la version 4, una mesa, un bloque, una butaca suelta o una banda que no es de
@@ -3075,6 +3156,7 @@ function validarMapaBase(dato) {
   const mapa = {
     formato: FORMATO_MAPA, version: VERSION_MAPA, nombre,
     guardado: typeof dato.guardado === 'string' ? dato.guardado.slice(0, 40) : null,
+    ...(admiteHoja ? datosHoja(dato) : {}),
     ...(lienzo ? { lienzo: true } : {}),
     distribucion, bandas, mesas: mesasLimpias, bloquesFilas: bloquesLimpios,
     formas: formasLimpias, butacasSueltas: butacasLimpias,
@@ -3105,6 +3187,7 @@ function validarMapaBase(dato) {
   const exceso = motivoDeAforo(aforoPrevio);
   if (exceso) return { errores: [exceso] };
   const sala = generarPlano(definicionDeMapa(mapa));
+  if (sala.errorDeBandas) return { errores: [sala.errorDeBandas] };
   const aforo = motivoDeAforo(butacas.length);
   if (aforo) return { errores: [aforo] };
   const fallo = primeraPiezaQueNoCabe(sala);
@@ -3739,7 +3822,7 @@ function sitioParaCopia(sala, ocupadas, pieza) {
   if (cabe(pieza.x, pieza.y + alto)) return { ...pieza, y: pieza.y + alto };
   let mejor = null;
   for (let y = sala.filas.min; y <= sala.filas.max; y++) {
-    for (let x = 1; x <= sala.ancho; x++) {
+    for (let x = 1; x <= anchoUtil(sala); x++) {
       const d = Math.abs(x - pieza.x) + Math.abs(y - pieza.y);
       if ((!mejor || d < mejor.d) && cabe(x, y)) mejor = { x, y, d };
     }
@@ -5019,9 +5102,9 @@ let escalaRejilla = 0;
 function dibujarHoja() {
   superficieHoja.setAttribute('x', PASO);
   superficieHoja.setAttribute('y', 0);
-  superficieHoja.setAttribute('width', salaActual.ancho * PASO);
-  superficieHoja.setAttribute('height', salaActual.alto * PASO);
-  document.getElementById('tamano-hoja').textContent = salaActual.ancho + ' × ' + salaActual.alto + ' celdas';
+  superficieHoja.setAttribute('width', salaActual.hoja.ancho * PASO);
+  superficieHoja.setAttribute('height', salaActual.hoja.alto * PASO);
+  document.getElementById('tamano-hoja').textContent = salaActual.hoja.ancho + ' × ' + salaActual.hoja.alto + ' celdas';
 }
 
 // Una trama para toda la hoja. Al alejar, espaciar las referencias en
@@ -5055,8 +5138,8 @@ function dibujarMedidasHoja(escala, derecha, margenPx) {
     grupo.querySelector('text').textContent = n;
     grupo.querySelector('path').setAttribute('d', `M${-mitad} -4v8m0 -4H-19M19 0H${mitad}m0 -4v8`);
   }
-  cota('cota-ancho', salaActual.ancho, (1 + salaActual.ancho / 2) * PASO, -separacion / escala, 0);
-  cota('cota-alto', salaActual.alto, derecha + separacion / escala, salaActual.alto * PASO / 2, -90);
+  cota('cota-ancho', salaActual.hoja.ancho, (1 + salaActual.hoja.ancho / 2) * PASO, -separacion / escala, 0);
+  cota('cota-alto', salaActual.hoja.alto, derecha + separacion / escala, salaActual.hoja.alto * PASO / 2, -90);
 }
 
 function elegirCuadricula(tipo) {
@@ -6261,7 +6344,7 @@ function aplicarAnchoLienzo() {
   const ancho = /^\d+$/.test(texto) ? Number(texto) : NaN;
   if (ancho === salaActual.ancho) return;
   aplicarBandas(cambiarAnchoLienzo(planoEditable(), salaActual, ancho),
-                'Lienzo de ' + plural(ancho, 'columna', 'columnas') + '.');
+                'Bandas de ' + plural(ancho, 'columna', 'columnas') + '.');
 }
 document.getElementById('aplicar-ancho-lienzo').addEventListener('click', aplicarAnchoLienzo);
 document.getElementById('ancho-lienzo').addEventListener('keydown', (e) => {
@@ -6289,7 +6372,8 @@ let anchoVistaPx = 0;
 function calcularEncuadre() {
   const conHoja = modo === 'editor' && !probandoBoletos;
   let izquierda = conHoja ? 1 : 0, arriba = 0;
-  let derecha = salaActual.ancho + 1, abajo = salaActual.alto;
+  const limites = conHoja ? salaActual.hoja : salaActual;
+  let derecha = limites.ancho + 1, abajo = limites.alto;
   function incluir(c) {
     izquierda = Math.min(izquierda, c.x);
     arriba = Math.min(arriba, c.y);
@@ -6316,7 +6400,7 @@ function calcularEncuadre() {
     if (w / h < proporcion) {
       const ancho = h * proporcion;
       // Centrar el papel si sobra espacio, sin recortar sus rotulos laterales.
-      const centro = (1 + salaActual.ancho / 2) * PASO;
+      const centro = (1 + limites.ancho / 2) * PASO;
       x = conHoja ? Math.max(x + w - ancho, Math.min(x, centro - ancho / 2)) : x - (ancho - w) / 2;
       w = ancho;
     } else {
@@ -8128,7 +8212,7 @@ function dibujarArea(area, quitando = false, etiqueta = null) {
   if (!cuantas) return;
   // El conteo va debajo del rectangulo, y encima si el area llega al borde de la sala:
   // ahi abajo se saldria del plano.
-  const y = area.y2 + 1 >= salaActual.alto ? area.y1 * PASO - 2 : area.y1 * PASO + alto + 4;
+  const y = area.y2 + 1 >= salaActual.hoja.alto ? area.y1 * PASO - 2 : area.y1 * PASO + alto + 4;
   const rotulo = texto('', area.x1 * PASO + ancho / 2, y,
                        etiqueta || plural(cuantas, 'butaca', 'butacas'));
   rotulo.setAttribute('text-anchor', 'middle');
@@ -10015,12 +10099,81 @@ for (const c of document.querySelectorAll('[data-capa-diseno]')) {
 const nombresHerramienta = { mesas: 'Seleccionar', bloquear: 'Bloquear', zona: 'Pincel de zona',
   numeracion: 'Numerar', ajustar: 'Ajustar butaca', fisica: 'Estructura física' };
 
+// Proponer medidas no modifica la escena ni el historial. La confirmacion
+// vuelve a medir el nivel vigente, incluso si cambio con el formulario abierto.
+const formatoHoja = controlZona('formato-hoja');
+const anchoHoja = controlZona('ancho-hoja');
+const altoHoja = controlZona('alto-hoja');
+const botonMinimoHoja = controlZona('minimo-hoja');
+const botonAplicarHoja = controlZona('aplicar-hoja');
+let hojaDelFormulario = null;
+let minimoDelFormulario = null;
+for (const campo of [anchoHoja, altoHoja]) {
+  campo.min = LADO_MINIMO_HOJA;
+  campo.max = LADO_MAXIMO_HOJA;
+  campo.oninput = revisarHoja;
+}
+controlZona('limites-hoja').textContent = LADO_MINIMO_HOJA + ' a ' + LADO_MAXIMO_HOJA + ' celdas por lado';
+
+function mostrarTamanoHoja({ ancho, alto }) {
+  anchoHoja.value = ancho;
+  altoHoja.value = alto;
+  revisarHoja();
+}
+
+function revisarHoja() {
+  const ancho = anchoHoja.valueAsNumber, alto = altoHoja.valueAsNumber;
+  const clave = ancho + 'x' + alto;
+  formatoHoja.value = [...formatoHoja.options].some(o => o.value === clave) ? clave : '';
+  botonMinimoHoja.hidden = true;
+  if (ancho === salaActual.hoja.ancho && alto === salaActual.hoja.alto) {
+    controlZona('aviso-hoja').textContent = '';
+    botonAplicarHoja.disabled = true;
+    return;
+  }
+  const plano = planoEditable();
+  const minimo = minimoDelFormulario ??= minimoHoja(plano, salaActual);
+  const motivo = motivoTamanoHoja(plano, minimo, ancho, alto);
+  controlZona('aviso-hoja').textContent = motivo ? motivo[0].toUpperCase() + motivo.slice(1) + '.' : '';
+  botonAplicarHoja.disabled = Boolean(motivo);
+  if (motivo && !motivoTamanoHoja(plano, minimo, minimo.ancho, minimo.alto)) {
+    botonMinimoHoja.textContent = 'Usar mínimo de ' + minimo.ancho + ' × ' + minimo.alto;
+    botonMinimoHoja.hidden = false;
+  }
+}
+
+formatoHoja.onchange = () => {
+  if (!formatoHoja.value) { anchoHoja.focus(); anchoHoja.select(); return; }
+  const [ancho, alto] = formatoHoja.value.split('x').map(Number);
+  mostrarTamanoHoja({ ancho, alto });
+};
+botonMinimoHoja.onclick = () => {
+  mostrarTamanoHoja(minimoHoja(planoEditable(), salaActual));
+  botonAplicarHoja.focus();
+};
+controlZona('dimensiones-hoja').onsubmit = e => {
+  e.preventDefault();
+  if (!enDiseno()) return;
+  const ancho = anchoHoja.valueAsNumber, alto = altoHoja.valueAsNumber;
+  if (ancho === salaActual.hoja.ancho && alto === salaActual.hoja.alto) return;
+  const nuevo = cambiarTamanoHoja(planoEditable(), salaActual, ancho, alto);
+  if (nuevo.motivo) { minimoDelFormulario = null; revisarHoja(); return; }
+  planos[tipoActual] = nuevo;
+  regenerar('Hoja de ' + ancho + ' × ' + alto + ' celdas.', undefined, { movimiento: true });
+  calcularEncuadre();
+};
+
 function actualizarDiseno() {
   if (!construyendo()) {
     usandoLazo = false;
     cerrarMenuDiseno();
   }
   if (!enDiseno() || !salaActual) return;
+  if (hojaDelFormulario !== salaActual.hoja) {
+    hojaDelFormulario = salaActual.hoja;
+    minimoDelFormulario = null;
+    mostrarTamanoHoja(salaActual.hoja);
+  }
   if (sesionDiseno !== historiales[tipoActual] || pisoDiseno !== salaActual.nivel) {
     posicionesFijas.clear();
     portapiezas = null;
@@ -10455,7 +10608,7 @@ controlZona('form-filas').onsubmit = e => {
   const ocupadas = celdasOcupadas(null);
   let sitio;
   for (let y = salaActual.filas.min; !sitio && y + geo.alto <= salaActual.filas.max + 1.0000001; y++) {
-    for (let x = 1; x + geo.ancho <= salaActual.ancho + 1.0000001; x++) {
+    for (let x = 1; x + geo.ancho <= salaActual.hoja.ancho + 1.0000001; x++) {
       if (!geo.lugares.some(l => choqueDeRectangulo(ocupadas, { x: x + l.dx, y: y + l.dy, ancho: 1, alto: 1 }))) {
         sitio = { ...config, x, y };
         break;
@@ -10665,7 +10818,7 @@ function actualizarAforo(sala) {
   // «de 12 butacas» solo si todas las filas ocupan el ancho de la sala.
   const todasAnchas = bandasDeFilas.every((b) => !b.profundidad);
   document.getElementById('aforo').textContent = [
-    'Sala de ' + sala.ancho + ' columnas',
+    'Sala de ' + sala.hoja.ancho + ' columnas',
     !filas ? 'sin filas' : todasAnchas ? plural(filas, 'fila', 'filas') + ' de ' + sala.columnas.length + ' butacas'
       : plural(filas, 'fila', 'filas') + ' en bandas',
     mesas.length ? plural(mesas.length, 'mesa', 'mesas') : 'sin mesas',
@@ -11039,7 +11192,7 @@ selector.addEventListener('change', () => {
   redibujar(selector.value);
   if (selector.value !== 'mapa-en-blanco') return;
   cambiarModo('editor');
-  anunciar('Mapa en blanco de ' + salaActual.ancho + ' × ' + salaActual.alto + ': agrega espacios, bloques de ' +
+  anunciar('Mapa en blanco de ' + salaActual.hoja.ancho + ' × ' + salaActual.hoja.alto + ': agrega espacios, bloques de ' +
            'filas, mesas o el escenario, y guárdalo con un nombre en «Mis mapas».');
 });
 redibujar(selector.value);
