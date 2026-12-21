@@ -519,7 +519,28 @@
         <g id="area" class="area"></g>   <!-- el rectangulo de asignar zona o bloquear por area -->
         <g id="tiradores" class="tiradores"></g>   <!-- solo en modo editor: agarres para redimensionar bandas -->
         <g id="fantasma" class="fantasma"></g>   <!-- el tamano que tendria la banda al soltar el tirador -->
+        <g id="propuesta-hoja" aria-hidden="true" pointer-events="none">
+          <path fill-rule="evenodd"/>
+          <rect fill="none" vector-effect="non-scaling-stroke"/>
+        </g>
+        <!-- Las areas de toque quedan fuera del papel. El formulario ofrece la misma accion con teclado. -->
+        <g id="tiradores-hoja" aria-hidden="true">
+          <g data-tirador="hoja" data-lado="ancho" data-tooltip="Arrastra para cambiar el ancho">
+            <rect class="toque-hoja" y="-22" width="44" height="44"/>
+            <rect x="4" y="-13" width="8" height="26" rx="4"/>
+          </g>
+          <g data-tirador="hoja" data-lado="alto" data-tooltip="Arrastra para cambiar el alto">
+            <rect class="toque-hoja" x="-22" width="44" height="44"/>
+            <rect y="4" x="-13" width="26" height="8" rx="4"/>
+          </g>
+          <g data-tirador="hoja" data-lado="ambos" data-tooltip="Arrastra para cambiar el ancho y el alto">
+            <rect class="toque-hoja" width="44" height="44"/>
+            <rect x="3" y="3" width="22" height="22" rx="6"/>
+            <path d="M9 16l7-7M13 19l6-6"/>
+          </g>
+        </g>
       </svg>
+      <div id="lectura-hoja" role="status" hidden></div>
     </div>
 
     <!-- Linea de estado fija al pie del plano: los mensajes se ven aunque el plano sea alto. -->

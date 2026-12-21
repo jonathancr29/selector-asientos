@@ -517,6 +517,15 @@ En **Diseño del recinto** el plano queda entre las herramientas y las propiedad
   piezas y las regiones. **Usar mínimo** rellena las medidas necesarias para conservarlas.
   Confírmalas con **Aplicar tamaño**. El fondo de un lienzo con un solo espacio sin guías
   ni zona se puede recortar hasta donde lo permita su contenido.
+- **Tiradores de la hoja.** En **Diseño del recinto**, elige **Seleccionar** (en móvil,
+  **Elegir**). Arrastra con el ratón o el dedo la barra exterior derecha para cambiar el
+  ancho, la inferior para el alto o la esquina inferior derecha para ambos. Si algún borde
+  queda fuera de la vista, pulsa **Ajustar a la hoja**. Los tiradores interiores siguen
+  ajustando las bandas. Puedes ocultar ambos juegos desde **Capas y ajuste → Tiradores**.
+- Mientras arrastras, el contorno discontinuo indica el tamaño propuesto y el sombreado
+  señala qué superficie cambia. Si aparece en rojo, el mensaje explica qué impide aplicar
+  el tamaño. Suelta para confirmar una medida válida en un paso. **Esc** o un segundo dedo
+  cancelan la propuesta. Con teclado puedes usar los campos de ancho y alto.
 - En **Propiedades → Hoja del plano** puedes elegir **Puntos** para ver los centros de las
   celdas, **Líneas** para ver sus bordes u **Oculta** para trabajar sin cuadrícula. Al alejar
   la vista se espacian las referencias. Acércate para ver cada celda. La cuadrícula acompaña

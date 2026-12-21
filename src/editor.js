@@ -1166,6 +1166,7 @@ function terminarArrastreTirador(aplicar, e) {
   arrastreTirador = null;
   capaFantasma.textContent = '';
   if (!gesto) return;
+  if (gesto.tipo === 'hoja') return terminarTiradorHoja(gesto, aplicar, e);
   if (!aplicar) {
     dibujarTiradores();
     return;
