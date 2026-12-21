@@ -1069,13 +1069,24 @@ inventar sectores, filas físicas o palcos a partir de su geometría o etiquetas
 
 ## Niveles, regiones y filas libres (fase 4)
 
-En **Niveles y regiones**, **Silueta amplia de butaca en este nivel** cambia el icono sin mostrar
-números. **Mostrar número interior en este nivel** activa esa silueta y la etiqueta existente
-de cada lugar. Desactivar los números conserva la silueta amplia. El número permanece horizontal
-aunque gire la butaca; las marcas de estado se muestran en una esquina para no taparlo.
-La opción se guarda por nivel, se puede deshacer y requiere borrador si el mapa está publicado.
-Los mapas sin la opción conservan el icono anterior. No renumera ni mueve lugares; para leer
-los números en planos grandes se puede acercar la vista.
+### Estilo de asiento
+
+En **Diseño del recinto → Propiedades → Estilo de asiento** elige **Clásico** (el icono
+original), **Amplio** (contorno abierto) o **Moderno** (respaldo sólido y redondeado).
+En móvil abre **Editar** para ver las propiedades. Los recintos nuevos, incluido el mapa en
+blanco, empiezan en **Moderno**. Los mapas anteriores conservan **Clásico** o **Amplio**
+según la silueta y la numeración con las que se guardaron.
+
+Cada nivel guarda su estilo. Al agregar un piso, hereda la forma del nivel visible y empieza
+sin números. **Aplicar estilo a todos los niveles** copia solo la forma en un paso de historial.
+**Mostrar número interior en este nivel** muestra la etiqueta existente en cualquiera de los
+tres estilos. El número permanece horizontal aunque gire la butaca y la marca de estado pasa
+a una esquina. Puedes acercar la vista para leerlo en planos grandes.
+
+**Ver colores por zona** abre **Zonas y lugares**, donde puedes editar el color de cada zona.
+El botón **123** de esa vista cambia temporalmente la visibilidad de los números.
+Cambiar el estilo o mostrar números conserva la posición, las etiquetas, las zonas y los
+boletos asignados. Para modificar una revisión publicada crea primero un borrador.
 
 ### Explorar zonas en el visor
 
@@ -1325,5 +1336,5 @@ los límites y las mediciones de este proyecto se describen arriba.
 
 MIT. Ver [LICENSE](LICENSE).
 
-El icono de la butaca es `event_seat` de [Material Icons](https://github.com/google/material-design-icons)
+El icono clásico de la butaca es `event_seat` de [Material Icons](https://github.com/google/material-design-icons)
 de Google, bajo Apache License 2.0. Ver [NOTICE](NOTICE). Todo el código restante es original.

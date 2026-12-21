@@ -298,7 +298,7 @@
      y su marca comparten tono. Todos pasan 3:1 contra el fondo del plano. */
   .butaca, .muestra { color: #8a8a9a; fill: currentColor; transition: color .15s; }
   .butaca .toque { fill: transparent; }      /* area de clic: una celda exacta, sin solape */
-  .numero-butaca { font: 3.15px Arial, sans-serif; text-anchor: middle; dominant-baseline: central; fill: #eeeef5; pointer-events: none; }
+  .numero-butaca, .numero-muestra { font: 3.15px Arial, sans-serif; text-anchor: middle; dominant-baseline: central; fill: #eeeef5; pointer-events: none; }
   .butaca.numerada.elegida, .pintando .numerada[aria-checked="true"] { --relleno-num: .35; }
   .butaca.numerada.bloqueada .numero-butaca { fill: #a4a4b2; }
   .butaca:not(.ocupada):not(.bloqueada) { cursor: pointer; }
@@ -316,7 +316,8 @@
   .butaca:focus { outline: none; }
   .butaca:focus-visible .toque { fill: none; stroke: var(--realce); stroke-width: 1.2; }
   #trama-pincel { color: var(--acento); }
-  .pintando .pincel-simple[aria-checked="true"] .toque { fill: url(#trama-pincel); }
+  .pintando .pincel-simple.clasico[aria-checked="true"] .toque { fill: url(#trama-pincel); }
+  .pintando .pincel-simple.moderno[aria-checked="true"] { --relleno-moderno: url(#trama-pincel-moderna); }
 
   /* --- Modo editor ---
      Las butacas no responden: el clic atraviesa hasta la pieza o el fondo. */
@@ -623,6 +624,23 @@ dialog.interfaz-zonas form > div, #paleta-editor { display: flex; justify-conten
 .en-zonas .butaca.ocupada .marca { color: var(--rojo); }
 .en-zonas .butaca.bloqueada .marca { color: var(--texto); }
 .en-zonas .butaca.elegida .marca-elegida { color: var(--realce); }
+/* El respaldo moderno es solido. La tinta sigue el color de zona, boleto
+   o estado, sin consultar el estilo calculado de cada asiento. */
+.moderno .numero-muestra, #plano .butaca.moderno .numero-butaca {
+  font-weight: bold; fill: white; paint-order: stroke; stroke: #172238; stroke-width: .42; }
+.muestra.moderno .marca, #plano .moderno .marca:not(.esquina) {
+  color: inherit; stroke: white; stroke-width: 2.6; }
+.muestra.moderno .marca { transform: translateY(-1.6px); }
+@supports (color: contrast-color(white)) {
+  .moderno .numero-muestra, #plano .butaca.moderno .numero-butaca { fill: contrast-color(currentColor); stroke: none; }
+  .muestra.moderno .marca, #plano .moderno .marca:not(.esquina) { stroke: contrast-color(currentColor); }
+}
+.clasico .numero-muestra, #plano .clasico .numero-butaca {
+  font-size: 2.8px; font-weight: bold; fill: var(--texto); paint-order: stroke; stroke: var(--fondo-plano); stroke-width: .65; }
+.en-zonas #plano .moderno:is(.ocupada,.bloqueada) { --relleno-moderno: #d9e2f0; }
+.en-zonas #plano .moderno:is(.ocupada,.bloqueada) .numero-butaca { fill: #172238; stroke: none; }
+.en-zonas #plano .moderno.ocupada .marca { stroke: #be304d; }
+.en-zonas #plano .moderno.bloqueada .marca { stroke: #49566c; }
 .en-zonas :is(.limite-banda,.limite-vertical) { display: none; }
 @media (prefers-color-scheme: dark) {
   .app.editando { --fondo: #151d2f; --fondo-panel: #1d273c; --fondo-control: #222e46; --fondo-plano: #121a2b;
@@ -678,6 +696,18 @@ dialog.interfaz-zonas form > .campos-diseno { display: grid; grid-template-colum
   font-size: 13px; line-height: 1.5; white-space: normal; overflow-wrap: anywhere; border-radius: 8px; }
 #resumen-diseno { padding: 12px 0; border-block: 1px solid var(--borde-suave); color: var(--texto-apagado); font-size: 12px; }
 #herramientas-editor .grupo { margin: 0; }
+#estilos-asiento { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 6px; }
+.editando .lateral #estilos-asiento button {
+  position: relative; display: grid; justify-items: center; gap: 5px; margin: 0; padding: 8px 1px; border-radius: 9px; }
+#estilos-asiento svg { width: 40px; height: 40px; fill: currentColor; color: var(--realce); }
+#estilos-asiento:not(.con-numeros) text { display: none; }
+#estilos-asiento .amplio text { fill: var(--texto); }
+.editando .lateral #estilos-asiento button[aria-pressed=true] {
+  background: var(--realce-velo); color: var(--realce); border-color: var(--realce); font-weight: 600; }
+#estilos-asiento button[aria-pressed=true]::after {
+  content: ''; position: absolute; right: 5px; top: 5px; width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
+#grupo-asientos label { display: flex; align-items: center; gap: 5px; min-height: 36px; cursor: pointer; }
+#grupo-asientos #ver-colores-zonas { color: var(--realce); margin-top: 4px; }
 .opciones-diseno { margin: 6px 0; font-size: 12px; color: var(--texto-tenue); }
 .opciones-diseno label:last-child { grid-column: 1/-1; }
 .opciones-diseno input, .editando input[type=checkbox] { vertical-align: middle; accent-color: var(--acento); }

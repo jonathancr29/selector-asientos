@@ -486,21 +486,89 @@ test('acceso general: identidad y modalidad fijas, firma detecta cambios del cup
   assert.match(a.motivoCambioDeEvento(actual, nuevo), /versión del contrato/);
 });
 
-test('silueta amplia: números independientes, guardar y abrir conserva geometría e identidad', () => {
+test('estilos de asiento: solo las plantillas nuevas empiezan en moderno', () => {
+  const a = cargar();
+  for (const tipo of Object.keys(a.TIPOS_DE_SALA)) {
+    const sala = a.generarPlano(tipo);
+    assert.equal(sala.estiloAsiento, 'moderno');
+    assert.ok(a.butacas.every(b => b.estiloAsiento === 'moderno'));
+    const plano = a.planoDesdeSala(tipo, sala);
+    assert.equal(plano.niveles[0].estiloAsiento, 'moderno');
+    assert.equal(a.agregarNivel(plano, 'Balcón').niveles[1].estiloAsiento, 'moderno');
+    delete plano.niveles;
+    assert.equal(a.generarPlano(tipo, plano).estiloAsiento, 'clasico');
+  }
+  const legado = ejemploConector().mapa;
+  assert.deepEqual(a.validarMapa(legado).mapa.niveles, legado.niveles);
+  assert.equal(a.generarPlano(a.definicionDeMapa(legado)).estiloAsiento, 'clasico');
+  assert.equal(a.validarMapa(legado).mapa.revisionFisica.huella, legado.revisionFisica.huella);
+});
+
+test('estilos de asiento: las dos opciones antiguas conservan el icono y la huella', () => {
+  const a = cargar();
+  for (const atributo of ['siluetaAmplia', 'butacasNumeradas']) {
+    const mapa = ejemploConector().mapa;
+    mapa.revisionFisica.estado = 'borrador'; delete mapa.revisionFisica.huella;
+    mapa.niveles[0][atributo] = true;
+    const publicada = a.publicarRevisionFisica(mapa).mapa;
+    const leida = a.validarMapa(JSON.parse(JSON.stringify(publicada))).mapa;
+    assert.equal(leida.revisionFisica.huella, publicada.revisionFisica.huella);
+    assert.equal(leida.niveles[0].estiloAsiento, undefined);
+    assert.equal(a.generarPlano(a.definicionDeMapa(leida)).estiloAsiento, 'amplio');
+    const cambio = a.mostrarButacasNumeradas(mapa, 'n1', atributo === 'siluetaAmplia');
+    assert.equal(a.estiloDeNivel(cambio.niveles[0]), 'amplio');
+    assert.equal(cambio.niveles[0].siluetaAmplia, undefined);
+    const moderno = a.cambiarEstiloAsiento(mapa, 'n1', 'moderno');
+    assert.equal(moderno.niveles[0].siluetaAmplia, undefined);
+    assert.equal(a.estiloDeNivel(moderno.niveles[0]), 'moderno');
+    assert.deepEqual(a.cambiarEstiloAsiento(mapa, 'n1', 'amplio').niveles, mapa.niveles);
+  }
+});
+
+test('estilos de asiento: alcance, niveles nuevos, validación y revisión publicada', () => {
+  const a = cargar(), p = ejemploConector().mapa;
+  assert.match(a.cambiarEstiloAsiento(p, 'n1', 'moderno', true).motivo, /borrador/);
+  p.revisionFisica.estado = 'borrador'; delete p.revisionFisica.huella;
+  const original = structuredClone(p);
+  const local = a.cambiarEstiloAsiento(p, 'n2', 'moderno');
+  assert.deepEqual(p, original);
+  assert.deepEqual(local.niveles.map(a.estiloDeNivel), ['clasico', 'moderno', 'clasico']);
+  const otro = a.agregarNivel(a.cambiarNivelPlano(local, 'n2'), 'Tercero');
+  assert.equal(otro.niveles.at(-1).estiloAsiento, 'moderno');
+  const conNumero = a.mostrarButacasNumeradas(local, 'n1', true);
+  assert.equal(a.estiloDeNivel(conNumero.niveles[0]), 'clasico');
+  const todos = a.cambiarEstiloAsiento(conNumero, 'n1', 'amplio', true);
+  assert.deepEqual(todos.niveles.map(a.estiloDeNivel), ['amplio', 'amplio', 'amplio']);
+  assert.deepEqual(todos.niveles.map(n => n.butacasNumeradas), [true, undefined, undefined]);
+  assert.deepEqual(todos.identidadFisica, original.identidadFisica);
+  const publicado = a.publicarRevisionFisica(conNumero).mapa;
+  assert.deepEqual(a.validarMapa(publicado).mapa.niveles.map(n => n.estiloAsiento), ['clasico', 'moderno', undefined]);
+  publicado.niveles[1].estiloAsiento = 'clasico';
+  assert.match(a.validarMapa(publicado).errores.join(), /publicada fue modificada/);
+  assert.ok(a.cambiarEstiloAsiento(p, 'n9', 'amplio', true).motivo);
+  assert.ok(a.cambiarEstiloAsiento(p, 'n1', 'amplio', 'todos').motivo);
+  for (const estilo of ['otro', null, false, ['moderno'], '__proto__']) {
+    assert.ok(a.cambiarEstiloAsiento(p, 'n1', estilo).motivo);
+    p.niveles[1].estiloAsiento = estilo;
+    assert.match(a.validarMapa(p).errores.join(), /estilo de asiento/);
+  }
+});
+
+test('estilos de asiento: amplio con números independientes, guardar y abrir conserva geometría e identidad', () => {
   const a = cargar(), f = ejemploConector(); f.mapa.revisionFisica.estado = 'borrador'; delete f.mapa.revisionFisica.huella;
   const p = a.definicionDeMapa(f.mapa), antes = structuredClone(p.identidadFisica);
-  let nuevo = a.mostrarSiluetaAmplia(p, 'n2', true);
+  let nuevo = a.cambiarEstiloAsiento(p, 'n2', 'amplio');
   assert.equal(nuevo.niveles[1].butacasNumeradas, undefined);
   const mapa = a.mapaDesdePlano('Silueta sin números', nuevo);
   const r = a.validarMapa(JSON.parse(JSON.stringify(mapa)));
-  assert.equal(r.errores, undefined); assert.equal(r.mapa.niveles[1].siluetaAmplia, true);
+  assert.equal(r.errores, undefined); assert.equal(r.mapa.niveles[1].estiloAsiento, 'amplio');
   assert.deepEqual(nuevo.identidadFisica, antes);
   nuevo = a.mostrarButacasNumeradas(nuevo, 'n2', true);
   nuevo = a.mostrarButacasNumeradas(nuevo, 'n2', false);
-  assert.equal(nuevo.niveles[1].siluetaAmplia, true); assert.equal(nuevo.niveles[1].butacasNumeradas, undefined);
+  assert.equal(nuevo.niveles[1].estiloAsiento, 'amplio'); assert.equal(nuevo.niveles[1].butacasNumeradas, undefined);
   mapa.niveles[1].siluetaAmplia = 'si'; assert.match(a.validarMapa(mapa).errores.join(), /silueta amplia/);
   f.mapa.revisionFisica.estado = 'publicada';
-  assert.match(a.mostrarSiluetaAmplia(f.mapa, 'n2', true).motivo, /borrador/);
+  assert.match(a.cambiarEstiloAsiento(f.mapa, 'n2', 'amplio').motivo, /borrador/);
 });
 
 test('explorar zonas: sin evento no infiere precios ni disponibilidad del ejemplo', () => {

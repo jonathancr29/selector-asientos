@@ -943,6 +943,7 @@ function validarMapaNiveles(dato) {
     const n = dato.niveles[i];
     if (n?.butacasNumeradas !== undefined && typeof n.butacasNumeradas !== 'boolean') errores.push('opción de butacas numeradas inválida');
     if (n?.siluetaAmplia !== undefined && typeof n.siluetaAmplia !== 'boolean') errores.push('opción de silueta amplia inválida');
+    if (n?.estiloAsiento !== undefined && !ESTILOS_ASIENTO.includes(n.estiloAsiento)) errores.push('estilo de asiento inválido');
     if (!n || !/^n[1-9]\d{0,5}$/.test(n.id) || idsNivel.has(n.id) || typeof n.nombre !== 'string' || !n.nombre.trim() || n.nombre.length > 40 ||
         nombres.has(n.nombre.trim().toLocaleUpperCase('es')) || (i > 0 && (!n.plano || typeof n.plano !== 'object'))) { errores.push('nivel inválido o repetido'); continue; }
     idsNivel.add(n.id); nombres.add(n.nombre.trim().toLocaleUpperCase('es'));
@@ -965,6 +966,7 @@ function validarMapaNiveles(dato) {
     for (const id of dibujo) { if (idsDibujo.has(id)) errores.push('ID de dibujo repetido entre niveles: ' + id); idsDibujo.add(id); }
     for (const [k, f] of Object.entries(m.identidadFisica)) { if (identidad[k]) errores.push('clave de lugar repetida entre niveles'); identidad[k] = f; }
     const presentacion = { ...(n.butacasNumeradas ? { butacasNumeradas: true } : {}), ...(n.siluetaAmplia ? { siluetaAmplia: true } : {}) };
+    if (n.estiloAsiento !== undefined) presentacion.estiloAsiento = n.estiloAsiento;
     if (!i) { principal = m; niveles.push({ id: n.id, nombre: n.nombre.trim(), ...presentacion }); }
     else niveles.push({ id: n.id, nombre: n.nombre.trim(), ...presentacion, plano: geometriaDeNivel(m) });
   }

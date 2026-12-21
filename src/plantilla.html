@@ -454,14 +454,35 @@
             <path fill="currentColor" fill-opacity="var(--relleno-num, 0)" d="M4.55 5.3 Q12 4.6 19.45 5.3 V20.8 Q12 23 4.55 20.8 Z"></path>
             <path fill="none" stroke="currentColor" stroke-width=".85" stroke-linecap="round" stroke-linejoin="round" d="M4.5 1.5 Q12 .55 19.5 1.5 C21.85 1.7 23.55 3.35 23.55 5.3 V21 C23.55 23.55 19.45 23.55 19.45 21 V5.3 Q12 4.6 4.55 5.3 V21 C4.55 23.55 .45 23.55 .45 21 V5.3 C.45 3.35 2.15 1.7 4.5 1.5 Z M4.55 20.8 Q12 23 19.45 20.8"></path>
           </symbol>
+          <symbol id="butaca-moderna" viewBox="0 0 22 22">
+            <rect x="3.7" y="2.3" width="14.6" height="13.8" rx="4.1" fill="var(--relleno-moderno, currentColor)"/>
+            <path d="M2.1 10.6V16Q2.1 19.3 5.4 19.3H16.6Q19.9 19.3 19.9 16V10.6" stroke="currentColor" stroke-linecap="round" stroke-width="2.6" fill="none"/>
+          </symbol>
           <!-- Marcas de estado. Van en el hueco entre respaldo y asiento (y 8 a 15),
                que el icono deja vacio, y comparten viewBox con la butaca. -->
           <symbol id="marca-elegida" viewBox="0 0 24 24"><path d="M8.5 11.5l2.5 2.5 4.5-4.5"></path></symbol>
           <symbol id="marca-ocupada" viewBox="0 0 24 24"><path d="M9.5 9.5l5 4.5M14.5 9.5l-5 4.5"></path></symbol>
           <symbol id="marca-bloqueada" viewBox="0 0 24 24"><path d="M8.5 11.75h7"></path></symbol>
+          <!-- El circulo mantiene legible la marca junto al numero. -->
+          <symbol id="insignia-elegida" viewBox="0 0 14 14">
+            <circle cx="7" cy="7" r="6.5" fill="#2153cc" stroke="white" stroke-width="1"/>
+            <use href="#marca-elegida" x="-5" y="-5" width="24" height="24" stroke="white"/>
+          </symbol>
+          <symbol id="insignia-ocupada" viewBox="0 0 14 14">
+            <circle cx="7" cy="7" r="6.5" fill="#be304d" stroke="white" stroke-width="1"/>
+            <use href="#marca-ocupada" x="-5" y="-5" width="24" height="24" stroke="white"/>
+          </symbol>
+          <symbol id="insignia-bloqueada" viewBox="0 0 14 14">
+            <circle cx="7" cy="7" r="6.5" fill="#49566c" stroke="white" stroke-width="1"/>
+            <use href="#marca-bloqueada" x="-5" y="-5" width="24" height="24" stroke="white"/>
+          </symbol>
           <!-- El pincel comparte una marca entre las celdas de icono sencillo. -->
           <pattern id="trama-pincel" width="1" height="1" viewBox="0 0 12 12">
             <use class="marca" href="#marca-elegida" x="1" y="1" width="10" height="10"/>
+          </pattern>
+          <pattern id="trama-pincel-moderna" width="1" height="1" viewBox="0 0 14 14">
+            <rect width="14" height="14" fill="var(--acento)"/>
+            <use class="marca" href="#marca-elegida" x="-5" y="-5" width="24" height="24" color="white"/>
           </pattern>
           <!-- Cuadros de la pista de baile: una celda del plano, en cuatro cuadros. -->
           <pattern id="trama-pendiente" width="4" height="4" patternUnits="userSpaceOnUse">
@@ -666,11 +687,20 @@
           <label><input type="checkbox" id="iman-diseno"> Ajuste magnético</label>
         </div>
       </details>
+      <details class="grupo numeracion-oficial" id="grupo-asientos" open>
+        <summary>Estilo de asiento</summary>
+        <div id="estilos-asiento" role="group" aria-label="Estilo de asiento de este nivel">
+          <button type="button" data-estilo-asiento="clasico"><svg viewBox="0 0 12 12" aria-hidden="true"></svg>Clásico</button>
+          <button type="button" data-estilo-asiento="amplio"><svg viewBox="0 0 12 12" aria-hidden="true"></svg>Amplio</button>
+          <button type="button" data-estilo-asiento="moderno"><svg viewBox="0 0 12 12" aria-hidden="true"></svg>Moderno</button>
+        </div>
+        <label><input id="butacas-numeradas" type="checkbox"> Mostrar número interior en este nivel</label>
+        <button type="button" id="estilo-todos">Aplicar estilo a todos los niveles</button>
+        <button type="button" id="ver-colores-zonas">Ver colores por zona</button>
+      </details>
       <details class="grupo numeracion-oficial" id="grupo-niveles">
         <summary>Niveles y regiones</summary>
         <label for="nombre-nivel">Nombre del nivel</label><input id="nombre-nivel" maxlength="40" placeholder="Ej.: Galería">
-        <label><input id="silueta-amplia" type="checkbox"> Silueta amplia de butaca en este nivel</label>
-        <label><input id="butacas-numeradas" type="checkbox"> Mostrar número interior en este nivel</label>
         <button id="agregar-nivel" type="button">Agregar nivel</button>
         <button id="renombrar-nivel" type="button">Renombrar nivel actual</button>
         <button id="eliminar-nivel" type="button">Eliminar nivel actual</button>

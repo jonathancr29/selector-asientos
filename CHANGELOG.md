@@ -4,9 +4,21 @@ Cambios notables del proyecto, del más reciente al más antiguo. El formato sig
 [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/). El proyecto aún no usa números de
 versión: cada entrada se identifica por fecha y pull request.
 
-## Sin publicar — Editor táctil en móvil y tablet
+## Sin publicar — Estilos de asiento por nivel
 
-Rama `claude/editor-tactil`.
+Rama `claude/estilos-asientos`.
+
+- Diseño del recinto ofrece **Clásico**, **Amplio** y **Moderno**, con muestras del icono
+  y numeración independiente. El estilo se puede aplicar a todos los niveles en un paso.
+- Las plantillas nuevas empiezan en Moderno. Los mapas anteriores conservan su aspecto y
+  la huella de las revisiones publicadas. Cada piso nuevo hereda la forma del nivel visible.
+- El plano, la leyenda y la sombra de arrastre usan la forma elegida. Las marcas dejan
+  espacio al número, que se mantiene horizontal aunque gire el asiento.
+
+## 2026-12-20 — PR #78: Editor táctil en móvil y tablet
+
+[PR #78](https://github.com/jonathancr29/selector-asientos/pull/78), fusionado en `main` con el
+commit `91e7d1c`.
 
 - El plano aprovecha la pantalla en vertical y horizontal. Los paneles de herramientas
   y propiedades se abren desde la barra inferior y comparten los controles del escritorio.
