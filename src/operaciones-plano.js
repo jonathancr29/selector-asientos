@@ -247,6 +247,41 @@ const configEnPlano = (plano, id) => {
   return (lista && lista.find((p) => p.id === id)) || null;
 };
 
+// Centrar la plantilla en la celda indicada. En los bordes, apoyar toda la
+// huella dentro del papel. El exterior conserva sus coordenadas para que
+// soltar fuera nunca acabe colocando una pieza dentro por accidente.
+function origenDeInsercion(sala, geo, celda) {
+  function inicio(valor, primero, lado, largo) {
+    if (valor < primero || valor >= primero + lado) return valor;
+    return Math.max(primero, Math.min(valor - Math.floor(largo / 2), primero + lado - largo));
+  }
+  return { x: inicio(celda.x, 1, sala.hoja.ancho, geo.ancho),
+    y: inicio(celda.y, 0, sala.hoja.alto, geo.alto) };
+}
+
+// Una ampliacion solo es util si elimina TODOS los impedimentos. Probar el
+// destino exacto en la hoja propuesta, sin buscar otro hueco ni gastar IDs.
+function ampliacionParaColocar(plano, sala, destinos, nueva) {
+  if (nueva && motivoDeAforo(butacas.length + huellaDe(destinos[0]).lugares.length)) return null;
+  let { ancho, alto } = sala.hoja;
+  for (const pieza of destinos) {
+    for (const r of rectangulosDePieza(pieza)) {
+      ancho = Math.max(ancho, Math.ceil(r.x + r.ancho - 1 - 1e-7));
+      alto = Math.max(alto, Math.ceil(r.y + r.alto - 1e-7));
+    }
+  }
+  if (ancho === sala.hoja.ancho && alto === sala.hoja.alto) return null;
+  const ampliado = cambiarTamanoHoja(plano, sala, ancho, alto);
+  if (ampliado.motivo) return null;
+  const mayor = { ...sala, hoja: ampliado.hoja, filas: { min: 0, max: alto - 1 } };
+  const ocupadas = celdasOcupadas(nueva ? null : new Set(destinos.map(p => p.id)));
+  for (const destino of destinos) {
+    if (motivoNoCabe(mayor, ocupadas, destino)) return null;
+    ocuparPieza(ocupadas, destino, nombreDeConfig(destino));
+  }
+  return ampliado;
+}
+
 function moverPiezas(plano, sala, ids, dx, dy) {
   if (ids.some((id) => id === 'escenario')) return { motivo: 'el escenario se mueve por su cuenta' };
   const nuevo = copiarPlano(plano);

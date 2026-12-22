@@ -4,9 +4,21 @@ Cambios notables del proyecto, del más reciente al más antiguo. El formato sig
 [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/). El proyecto aún no usa números de
 versión: cada entrada se identifica por fecha y pull request.
 
-## Sin publicar — Tiradores de la hoja del plano
+## Sin publicar — Colocación directa en la hoja
 
-Rama `claude/tiradores-hoja`.
+Rama `claude/colocacion-hoja`.
+
+- La biblioteca permite elegir una pieza y su celda con ratón, tacto o teclado. También
+  se puede arrastrar al plano o dejar que **Buscar hueco** elija el primer sitio libre.
+- La sombra muestra la pieza orientada y ajustada a los bordes interiores. La barra
+  inferior indica la posición o explica el conflicto.
+- **Ampliar y colocar** propone el tamaño necesario al desbordar a la derecha o abajo.
+  Solo se aplica tras confirmar, en un paso de historial junto con la creación o el movimiento.
+
+## 2026-12-21 — PR #82: Tiradores de la hoja del plano
+
+[PR #82](https://github.com/jonathancr29/selector-asientos/pull/82), fusionado en `main` con el
+commit `09b5549`.
 
 - En Diseño del recinto, los tres tiradores exteriores ajustan el ancho, el alto o ambos
   con ratón o pantalla táctil. Se pueden ocultar desde Capas y ajuste.

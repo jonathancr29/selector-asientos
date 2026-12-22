@@ -3425,6 +3425,62 @@ test('hoja: la revision anterior conserva su huella y la personalizada queda con
   assert.match(a.validarMapa(congelado).errores.join(),/modificada/);
 });
 
+test('colocacion: encaja la huella en los cuatro bordes sin atraer desde fuera de la hoja', () => {
+  const a = cargar();
+  const sala = {hoja:{ancho:70,alto:45}};
+  const origen = (x,y) => a.origenDeInsercion(sala,{ancho:5,alto:4},{x,y});
+  assert.deepEqual(origen(1,0),{x:1,y:0});
+  assert.deepEqual(origen(70,0),{x:66,y:0});
+  assert.deepEqual(origen(1,44),{x:1,y:41});
+  assert.deepEqual(origen(70,44),{x:66,y:41});
+  assert.deepEqual(origen(23,15),{x:21,y:13});
+  assert.deepEqual(origen(0,-1),{x:0,y:-1});
+  assert.deepEqual(origen(71,45),{x:71,y:45});
+  assert.deepEqual(a.origenDeInsercion(sala,{ancho:80,alto:60},{x:35,y:26}),{x:1,y:0});
+});
+
+test('colocacion: solo propone la ampliacion minima viable, sin gastar IDs ni modificar el origen', () => {
+  const a = cargar(), tipo = 'mapa-en-blanco';
+  const sala = a.generarPlano(tipo), plano = a.planoDesdeSala(tipo,sala);
+  const antes = structuredClone(plano);
+  const forma = {tipo:'forma',id:'P1',forma:'pista',ancho:4,alto:4};
+  const ampliar = (x,y) => a.ampliacionParaColocar(plano,sala,[{...forma,x,y}],true);
+  assert.deepEqual(ampliar(29,19)?.hoja,{ancho:32,alto:23});
+  assert.deepEqual(ampliar(31,0)?.hoja,{ancho:34,alto:20});
+  assert.deepEqual(ampliar(1,20)?.hoja,{ancho:30,alto:24});
+  assert.deepEqual(ampliar(297,296)?.hoja,{ancho:300,alto:300});
+  for (const [x,y] of [[1,0],[0,20],[31,-1],[298,296],[297,297]]) assert.equal(ampliar(x,y),null);
+  assert.deepEqual(plano,antes);
+  assert.deepEqual(ampliar(31,2).formas,[]);
+  assert.equal(ampliar(31,2).siguienteForma,antes.siguienteForma);
+  plano.revisionFisica.estado = 'publicada';
+  assert.equal(ampliar(31,0),null);
+});
+
+test('colocacion: respeta ocupaciones, pasillos, aforo y el grupo completo al ampliar', () => {
+  const a = cargar(), tipo = 'mapa-en-blanco';
+  const plano = a.planoDesdeSala(tipo,a.generarPlano(tipo));
+  const b = (id,x,y) => ({id,tipo:'butaca',x,y,giro:0});
+  plano.butacasSueltas = [b('B1',30,19),b('B2',29,19),b('B3',30,18)];
+  const barra = {tipo:'forma',forma:'barra',id:'P1',x:29,y:15,ancho:2,alto:1};
+  plano.formas = [barra];
+  const sala = a.generarPlano(tipo,plano);
+  const ampliar = (destinos,nueva=false) => a.ampliacionParaColocar(plano,sala,destinos,nueva);
+  assert.deepEqual(ampliar([b('B1',31,19),b('B2',30,19)])?.hoja,{ancho:31,alto:20});
+  assert.equal(ampliar([b('B1',31,18),b('B2',30,18)]),null);
+  assert.equal(ampliar([b('B1',31,18),b('B2',31,18)]),null);
+  assert.equal(ampliar([{...barra,x:30}],true),null);
+  const libre = {id:'F1',tipo:'filas',x:31.2,y:21.1,ancho:1,filas:1,giro:0,geometria:a.geometriaInicial()};
+  assert.deepEqual(ampliar([libre],true)?.hoja,{ancho:32,alto:23});
+  a.butacas.length = a.BUTACAS_MAXIMAS;
+  a.butacas.fill({nivel:'n2'},3);
+  assert.equal(ampliar([b('B4',31,19)],true),null);
+  const mixta = a.generarPlano('mixta-ambos');
+  const conPasillos = a.planoDesdeSala('mixta-ambos',mixta);
+  const mesa = {id:'M1',x:5,y:mixta.alto,largo:2,giro:0};
+  assert.equal(a.ampliacionParaColocar(conPasillos,mixta,[mesa],true),null);
+});
+
 const conLienzo = (api, preparar = (plano) => plano) => {
   const { plano } = planoDe(api, 'mapa-en-blanco');
   // Estos recorridos usan la geometria del lienzo anterior a la version 9.

@@ -250,7 +250,7 @@
           <select id="zona-pincel"></select>
         </div>
       <h2>Agregar al plano</h2>
-      <p class="pista" id="pista-biblioteca">Haz clic para buscar espacio o arrastra al plano.</p>
+      <p class="pista" id="pista-biblioteca">Elige una pieza y luego una celda, o arrástrala al plano.</p>
       <div class="herramientas biblioteca">
         <button data-crear="bloque" type="button" class="icono" id="agregar-bloque" aria-label="Bloque de filas: 5 butacas por fila y 2 filas" data-tooltip="Bloque de filas"><svg class="ico" aria-hidden="true" focusable="false"><use href="#i-bloque"></use></svg><span>Bloque de filas</span></button>
         <button data-crear="butaca" type="button" class="icono" id="agregar-butaca" aria-label="Butaca suelta: una butaca con la zona de su banda" data-tooltip="Butaca suelta"><svg class="ico" aria-hidden="true" focusable="false"><use href="#i-butaca"></use></svg><span>Butaca</span></button>
@@ -547,6 +547,12 @@
     <!-- Pie: una sola barra fija. El estado a la izquierda; el resumen de la selección a la
          derecha, con un boton que despliega hacia arriba el detalle de las butacas elegidas. -->
     <footer class="barra-estado">
+      <div id="colocacion" hidden>
+        <div role="status"><strong id="pieza-colocacion"></strong><span id="detalle-colocacion"></span></div>
+        <button type="button" id="buscar-hueco">Buscar hueco</button>
+        <button type="button" id="ampliar-colocar" hidden>Ampliar y colocar</button>
+        <button type="button" id="cancelar-colocacion" aria-label="Cancelar colocación" data-tooltip="Cancelar · Esc">×</button>
+      </div>
       <div id="zoom-editor" class="interfaz-zonas">
         <button id="numeros-editor" aria-pressed="false" aria-label="Mostrar números en el editor" data-tooltip="Mostrar números en el editor">123</button>
         <button id="menos-editor" aria-label="Alejar plano">−</button><span id="escala-editor"></span>

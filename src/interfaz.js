@@ -912,6 +912,7 @@ let arrastre = null;
 function cancelarPunteros() {
   for (const pointerId of [...punteros.keys()]) soltarPuntero({ pointerId }, true);
   if (insercionDiseno) terminarInsercion();
+  if (ampliacionPendiente) cerrarColocacion();
 }
 window.addEventListener('blur', cancelarPunteros);
 // Con la barra espaciadora pulsada, el arrastre siempre mueve el plano: es la salida
@@ -943,6 +944,13 @@ svg.addEventListener('pointerdown', (e) => {
   punteros.set(e.pointerId, { x: e.clientX, y: e.clientY });
   svg.setPointerCapture(e.pointerId);
   if (punteros.size === 1) {
+    if (insercionDiseno?.manual && !soloMover) {
+      e.preventDefault();
+      insercionDiseno.pointerId = e.pointerId;
+      preverInsercion(e);
+      return;
+    }
+    if (insercionDiseno) terminarInsercion();
     // En el editor, agarrar una mesa la mueve; agarrar el fondo mueve el plano.
     if (arrastreMesa) terminarArrastreMesa(false);   // nunca dos arrastres de mesa a la vez
     // Un tirador se lleva el gesto: ni mueve el plano ni selecciona nada hasta soltar.
@@ -995,6 +1003,7 @@ svg.addEventListener('pointerdown', (e) => {
   } else {
     // Un segundo dedo convierte el toque en gesto de plano: si se movia una
     // mesa, se cancela y el pellizco sigue normal.
+    if (insercionDiseno) terminarInsercion();
     if (arrastreMesa) terminarArrastreMesa(false);
     if (arrastreTirador) terminarArrastreTirador(false);
     if (arrastre?.area || arrastre?.marco) dibujarArea(null);
@@ -1002,10 +1011,12 @@ svg.addEventListener('pointerdown', (e) => {
   }
 });
 svg.addEventListener('pointermove', (e) => {
+  if (insercionDiseno?.manual && !punteros.size && e.pointerType !== 'touch') return preverInsercion(e);
   if (!punteros.has(e.pointerId)) return;
   // Tambien durante una edicion: el segundo dedo necesita la posicion vigente.
   const antes = centroDePunteros();
   punteros.set(e.pointerId, { x: e.clientX, y: e.clientY });
+  if (insercionDiseno?.manual) return preverInsercion(e);
   if (arrastreTirador) {
     if (e.pointerId !== arrastreTirador.pointerId) return;
     if (arrastreTirador.tipo === 'hoja') preverHoja(medidasDeHoja(e, arrastreTirador), arrastreTirador);
@@ -1063,6 +1074,7 @@ svg.addEventListener('pointermove', (e) => {
 function soltarPuntero(e, cancelado) {
   if (!punteros.delete(e.pointerId)) return;
   if (svg.hasPointerCapture(e.pointerId)) svg.releasePointerCapture(e.pointerId);
+  if (insercionDiseno?.manual) return terminarInsercion(cancelado ? undefined : e);
   if (arrastreTirador) {
     terminarArrastreTirador(!cancelado, e);
     return;

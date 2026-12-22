@@ -108,7 +108,7 @@ function adaptarEditor() {
   controlZona('app').classList.toggle('compacto', pantallaCompacta.matches);
   for (const id of ['limpiar-piezas', 'limpiar-lugares']) controlZona(id).textContent = pantallaCompacta.matches ? 'Limpiar' : '×';
   controlZona('pista-biblioteca').textContent = pantallaCompacta.matches
-    ? 'Toca para colocar la pieza y arrástrala en el plano.' : 'Haz clic para buscar espacio o arrastra al plano.';
+    ? 'Elige una pieza y toca la hoja para colocarla.' : 'Elige una pieza y luego una celda, o arrástrala al plano.';
   actualizarBarraTactil();
   if (modo === 'editor' && herramienta === 'seleccion' && !probandoBoletos &&
       (ayudaAnterior === ayudaSeleccionEscritorio || Object.values(consejosTactiles).includes(ayudaAnterior))) {

@@ -572,7 +572,8 @@ o un puntero principal de baja precisión (como una pantalla táctil) y hasta 13
 ancho. Al girar el dispositivo se ajusta el plano al espacio disponible. La barra inferior
 permanece a mano en las dos orientaciones.
 
-- **Diseño del recinto.** Abre **Piezas** y toca una para colocarla en un espacio libre.
+- **Diseño del recinto.** Abre **Piezas**, elige una y toca la celda donde quieras colocarla.
+  También puedes deslizar el dedo y soltar en el destino o pulsar **Buscar hueco**.
   Después puedes arrastrarla en el plano o introducir sus coordenadas en **Editar**.
   **Sumar** permite tocar varias piezas o añadir un rectángulo a la selección.
   Vuelve a **Elegir** para mover el grupo.
@@ -589,8 +590,17 @@ permanece a mano en las dos orientaciones.
 
 ### Construir el recinto
 
-1. En **Piezas**, pulsa una pieza para buscar hueco o arrástrala al plano. La sombra
-   muestra la posición propuesta y avisa si hay una colisión. Esc cancela el arrastre.
+1. En **Piezas**, elige una pieza y luego una celda, o arrástrala directamente a la hoja.
+   La sombra muestra el destino y la barra inferior indica el tamaño, la columna y la fila.
+   Cerca del borde la pieza se ajusta hacia dentro. Si hay un choque, puedes señalar otro
+   lugar. **Buscar hueco** conserva la colocación automática en el primer espacio libre.
+   Con el teclado, activa una pieza, mueve la sombra con las flechas y confirma con **Enter**.
+   Pulsa **Esc** o **×** para cancelar.
+
+   Si al colocar o mover una pieza o un grupo falta espacio a la derecha o abajo, la barra
+   ofrece **Ampliar y colocar** con las medidas necesarias. Solo aparece si todo cabe
+   en la hoja ampliada y se respetan los límites, los pasillos y el aforo. Confirmar
+   registra el tamaño y la colocación juntos. Deshacer restaura ambos en un solo paso.
 2. Para un bloque personalizado, pulsa **Crear filas a medida**. Elige filas rectas, en
    curva o diagonales, su cantidad, las butacas por fila, las separaciones y la zona. En
    curva se configuran radio y apertura. Con numeración oficial puedes indicar la fila y la
@@ -808,7 +818,7 @@ cabe, roja y con contorno discontinuo si no. Esc cancela un arrastre.
 - **El tablero no se mueve** al alargar, acortar, cambiar cabeceras o pasar a uno o dos lados: lo
   que cambia son los lugares alrededor. Al pasar a un solo lado se quedan los del sur.
 - **Girar es reversible:** cuatro giros dejan la mesa exactamente donde estaba.
-- **Mesas nuevas:** se colocan en el primer hueco libre, recorriendo la sala por filas. Entre las
+- **Mesas nuevas:** con **Buscar hueco** se recorre la sala por filas. Entre las
   mesas automáticas y la banda General hay una franja libre para ellas. Si no queda sitio, se avisa.
 
 ### Identidad de los lugares
@@ -889,14 +899,15 @@ cero, por ejemplo un salón de eventos. Al elegirla se abre directamente el modo
   franjas con verticales siguen disponibles.
 - **Guías de fila:** el botón **Guías** de un espacio muestra letras de referencia (A, B, C…) en cada
   fila, para ubicarse. No son butacas ni se venden.
-- **Escenario:** el botón **Agregar escenario** de la barra lo pone en el primer hueco libre: a todo
-  el ancho si cabe, si no de 8 o de 4 columnas. Después se mueve y cambia de tamaño como siempre.
+- **Escenario.** **Añadir escenario** permite elegir el destino de una pieza de 10 × 2 celdas
+  o del ancho de la hoja si es menor. **Buscar hueco** prueba primero todo el ancho y
+  después 8 o 4 columnas. El escenario se puede mover y redimensionar.
 - **Guardar:** con un nombre, en «Mis mapas», como cualquier mapa (versión 9 del formato).
 
 ### Butacas sueltas y formas
 
 Tres piezas más en la barra del editor, en cualquier sala (no solo en el mapa en blanco). Se colocan
-en el primer hueco libre, se arrastran o se mueven con flechas, y se duplican (Ctrl+D) y eliminan
+en el punto elegido o con **Buscar hueco**, se mueven con el ratón o las flechas y se duplican (Ctrl+D) y eliminan
 como las demás. Pueden cruzar pasillos.
 
 - **Butaca suelta:** una sola butaca, que se crea mirando al escenario y con la zona de su banda. Se

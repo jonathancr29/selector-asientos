@@ -695,6 +695,26 @@ dialog.interfaz-zonas form > .campos-diseno { display: grid; grid-template-colum
 .editando .lateral .biblioteca button.icono:active { cursor: grabbing; }
 .biblioteca .ico { width: 25px; height: 25px; color: var(--realce); }
 .editando .lateral .biblioteca button:hover { border-color: var(--realce); }
+.editando .lateral .biblioteca button[aria-pressed=true] {
+  border-color: var(--realce); color: var(--realce); background: var(--realce-velo); }
+#plano.colocando, #plano.colocando * { cursor: crosshair; }
+#plano:is(.colocando,.ampliacion-pendiente) :is(#tiradores,#tiradores-hoja,#medidas-hoja) { display: none; }
+#plano.ampliacion-pendiente .sombra { color: var(--realce); }
+.editando .centro .barra-estado:has(#colocacion:not([hidden])) { position: relative; }
+#colocacion:not([hidden]) ~ :is(.mensajes,#zoom-editor) { visibility: hidden; }
+#colocacion:not([hidden]) { position: absolute; inset: 0; display: flex; align-items: center; gap: 8px;
+  background: var(--fondo-panel); padding: 3px 12px; text-align: left; font-size: 13px; }
+#colocacion div { flex: 1; min-width: 0; overflow-wrap: anywhere; max-height: 100%; overflow: auto; }
+#colocacion strong, #colocacion span { display: block; line-height: 1.35; }
+#colocacion span { font-size: 12px; color: var(--texto-tenue); }
+#colocacion.invalida span { color: var(--rojo); }
+#colocacion button { background: var(--fondo-control); color: var(--texto); font: inherit; cursor: pointer;
+  border: 1px solid var(--borde); padding: 6px 10px; border-radius: 8px; min-height: 34px; }
+#colocacion button:hover { border-color: var(--realce); }
+#colocacion #ampliar-colocar { background: var(--realce); color: var(--fondo); font-weight: 600; }
+#colocacion #cancelar-colocacion { font-size: 20px; line-height: 1; }
+.compacto #colocacion { padding-inline: 6px; gap: 5px; font-size: 12px; }
+.compacto #colocacion button { min-width: 44px; min-height: 44px; padding-inline: 6px; }
 .accesos-diseno, #sin-piezas:not([hidden]) { display: grid; gap: 7px; margin: 12px 0; }
 .editando .lateral .modos-diseno button[aria-pressed=true], .acciones-diseno button[aria-pressed=true] {
   color: var(--realce); background: var(--realce-velo); border-color: var(--realce); font-weight: 600; }

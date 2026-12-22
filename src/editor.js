@@ -269,6 +269,12 @@ function terminarArrastreMesa(confirmar) {
   const { x, y, motivo } = a.destino;
   if (x === a.mesa.x && y === a.mesa.y) return;
   if (motivo) {
+    const destinos = a.grupo.map(p => ({ ...configDePieza(p),
+      x: p.x + (x - a.mesa.x), y: p.y + (y - a.mesa.y) }));
+    if (ofrecerAmpliacion(destinos, false)) {
+      sombra.classList.remove('oculta');
+      return;
+    }
     anunciar((a.grupo.length > 1 ? 'No se movieron: ' : a.mesa.nombre + ' no se movió: ') + motivo + '.');
     return;
   }
@@ -601,11 +607,16 @@ function agregarPiezaNueva(prefijo, base, sinSitio, colocar = (sitio) => sitio) 
     anunciar(sinSitio);
     return null;
   }
-  const sitio = colocar(hueco, buscarCon);
-  nuevoIdDe(plano, tipoDeLista);
-  plano[tipoDeLista.lista] = [...(plano[tipoDeLista.lista] || []), sitio];
+  const sitio = registrarPiezaNueva(plano, colocar(hueco, buscarCon));
   marcarActivas([id]);
   return { id, sitio };
+}
+
+function registrarPiezaNueva(plano, destino) {
+  const tipo = listaDeId(destino.id);
+  const sitio = { ...destino, id: nuevoIdDe(plano, tipo) };
+  plano[tipo.lista] = [...(plano[tipo.lista] || []), sitio];
+  return sitio;
 }
 
 // Donde quedo, para el aviso.
@@ -1306,12 +1317,14 @@ document.getElementById('restablecer').addEventListener('click', () => {
   calcularEncuadre();
 });
 // Sin escenario, las filas miran hacia arriba y se numeran desde la de mas arriba.
-document.getElementById('alternar-escenario').addEventListener('click', () => {
-  if (!escenario.ausente) {
-    planos[tipoActual] = quitarEscenario(planoEditable());
-    regenerar('Escenario quitado: las filas miran hacia arriba y la fila A es la de más arriba de cada zona.');
-    return;
-  }
+document.getElementById('alternar-escenario').addEventListener('click', e => {
+  if (escenario.ausente) return;
+  // Al regenerar, el mismo boton vuelve a ofrecer la insercion.
+  e.stopPropagation();
+  planos[tipoActual] = quitarEscenario(planoEditable());
+  regenerar('Escenario quitado: las filas miran hacia arriba y la fila A es la de más arriba de cada zona.');
+});
+function buscarHuecoEscenario() {
   const resultado = agregarEscenario(planoEditable(), salaActual);
   if (resultado.motivo) {
     anunciar('No se pudo agregar el escenario: ' + resultado.motivo + '.');
@@ -1323,15 +1336,7 @@ document.getElementById('alternar-escenario').addEventListener('click', () => {
   anunciar('Escenario agregado en columna ' + escenario.x + ', fila ' + escenario.y + ', de ' +
            escenario.ancho + ' × ' + escenario.alto + ' celdas. Arrástralo o cambia su tamaño.');
   asegurarVisible({ x: escenario.x, y: escenario.y, w: escenario.ancho, h: escenario.alto });
-});
-document.getElementById('agregar-lados').addEventListener('click', () => conTopeDeAforo(() => agregarMesaNueva('lados')));
-document.getElementById('agregar-cruz').addEventListener('click', () => conTopeDeAforo(() => agregarMesaNueva('cruz')));
-document.getElementById('agregar-barra').addEventListener('click', () => conTopeDeAforo(() => agregarMesaNueva('barra')));
-document.getElementById('agregar-redonda').addEventListener('click', () => conTopeDeAforo(() => agregarMesaNueva('redonda')));
-document.getElementById('agregar-bloque').addEventListener('click', () => conTopeDeAforo(agregarBloqueNuevo));
-document.getElementById('agregar-butaca').addEventListener('click', () => conTopeDeAforo(agregarButacaNueva));
-document.getElementById('agregar-pista').addEventListener('click', () => agregarFormaNueva('pista'));
-document.getElementById('agregar-forma-barra').addEventListener('click', () => agregarFormaNueva('barra'));
+}
 for (const boton of botonesDeMesa()) {
   boton.addEventListener('click', () => ejecutarAccion(boton.dataset.accion));
 }
