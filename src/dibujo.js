@@ -557,6 +557,7 @@ function cambiosDeButacas({ zonaEditada }) {
 }
 
 function dibujarTodo(edicion = null) {
+  cerrarColocacion();
   if (eventoConectado) aplicarEventoAButacas();
   if (modo === 'editor') dibujarHoja();
   indiceEditor = modo === 'editor' ? indexarEditor() : null;

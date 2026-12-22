@@ -467,6 +467,7 @@ test('interfaz: guardado, recarga, importacion, grupo, teclado y accesibilidad',
       await protocolo.evaluar(`(() => {
         redibujar('mapa-en-blanco'); cambiarModo('editor'); window.confirm = () => true;
         document.querySelector('#agregar-bloque').click();
+        document.querySelector('#buscar-hueco').click();
       })()`);
       // Crear el primer bloque por el control que ya ofrece el editor.
       assert.equal(await protocolo.evaluar('bloquesFilas.length'), 1);
@@ -475,6 +476,7 @@ test('interfaz: guardado, recarga, importacion, grupo, teclado y accesibilidad',
         window.__seleccionNivel1 = [...elegidas][0]; cambiarModo('editor');
         document.querySelector('#nombre-nivel').value = 'Palcos'; document.querySelector('#agregar-nivel').click();
         document.querySelector('#agregar-bloque').click();
+        document.querySelector('#buscar-hueco').click();
         cambiarModo('vista'); document.querySelector('.butaca').focus(); document.querySelector('.butaca').dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true}));
         window.__seleccionNivel2 = [...elegidas].find(id => id !== window.__seleccionNivel1); cambiarModo('editor');
         document.querySelector('#nombre-nivel').value = 'Galería'; document.querySelector('#agregar-nivel').click();
@@ -573,6 +575,7 @@ test('interfaz: guardado, recarga, importacion, grupo, teclado y accesibilidad',
       await protocolo.evaluar(`(() => {
         delete planos['mapa-en-blanco']; delete historiales['mapa-en-blanco']; redibujar('mapa-en-blanco'); cambiarModo('editor');
         document.querySelector('#agregar-bloque').click();
+        document.querySelector('#buscar-hueco').click();
         planos[tipoActual]=alternarGuias(planoEditable(),planos[tipoActual].bandas[0].id);
         planos[tipoActual].escenario={x:8,y:0,ancho:8,alto:2}; regenerar('');
         window.__guiasLateral=muebles.filter(m=>m.tipo==='guia').map(m=>({texto:m.texto,x:m.x,y:m.y,banda:m.banda}));
@@ -629,7 +632,8 @@ test('interfaz: guardado, recarga, importacion, grupo, teclado y accesibilidad',
     await t.test('estructura fisica se crea y asigna por teclado sin cambiar seleccion de compra', async () => {
       await protocolo.evaluar(`(() => {
         delete planos['mapa-en-blanco']; delete historiales['mapa-en-blanco']; redibujar('mapa-en-blanco'); cambiarModo('editor');
-        document.querySelector('#agregar-bloque').click(); document.querySelector('#grupo-estructura').open=true;
+        document.querySelector('#agregar-bloque').click(); document.querySelector('#buscar-hueco').click();
+        document.querySelector('#grupo-estructura').open=true;
         const crear=(tipo,nombre)=>{ const sel=document.querySelector('#tipo-fisico'); sel.value=tipo; sel.dispatchEvent(new Event('change')); document.querySelector('#nombre-entidad-fisica').value=nombre; document.querySelector('#agregar-entidad-fisica').click(); };
         crear('sector','Izquierdo'); document.querySelector('#herramienta-fisica').click(); document.querySelector('.butaca').focus();
       })()`);
@@ -2011,6 +2015,97 @@ test('interfaz: guardado, recarga, importacion, grupo, teclado y accesibilidad',
         cerca(papel.x,borde.x) && cerca(papel.y,borde.y) && cerca(papel.width,borde.width) && cerca(papel.height,borde.height),
         cerca(vista.w/vista.h,caja.width/caja.height), getComputedStyle(hojaEditor).pointerEvents === 'none'];
     })()`);
+    const pulsarCelda = async (x,y) => {
+      const p = await puntoDiseno(x+.5,y+.5);
+      await ratonDiseno('mousePressed',p);
+      await ratonDiseno('mouseReleased',p);
+    };
+    const elegirPieza = async id => {
+      const punto = await protocolo.evaluar(`(() => {
+        const b=controlZona('${id}'); b.scrollIntoView({block:'nearest'});
+        const r=b.getBoundingClientRect();
+        return {x:r.left+r.width/2,y:r.top+r.height/2};
+      })()`);
+      await ratonDiseno('mousePressed',punto);
+      await ratonDiseno('mouseReleased',punto);
+    };
+    await t.test('colocacion: la biblioteca deja elegir destino, reintentar y cancelar sin crear IDs', async () => {
+      await iniciarDiseno();
+      const estado = () => protocolo.evaluar(`[planoEditable().siguienteButaca,butacas.map(b=>[b.id,b.x,b.y]),
+        barraColocacion.hidden,!!insercionDiseno]`);
+      await elegirPieza('agregar-butaca');
+      assert.deepEqual(await estado(),[1,[],false,true]);
+      await ratonDiseno('mouseMoved',await puntoDiseno(12.5,7.5));
+      assert.equal(await protocolo.evaluar("controlZona('detalle-colocacion').textContent"),'Columna 12 · Fila 7');
+      await pulsarCelda(12,7);
+      assert.deepEqual(await estado(),[2,[['B1',12,7]],true,false]);
+      await elegirPieza('agregar-butaca');
+      await pulsarCelda(12,7);
+      assert.deepEqual(await estado(),[2,[['B1',12,7]],false,true]);
+      assert.equal(await protocolo.evaluar("sombra.classList.contains('invalida')"),true);
+      await pulsarCelda(30,19);
+      assert.deepEqual(await estado(),[3,[['B1',12,7],['B2',30,19]],true,false]);
+      await elegirPieza('agregar-butaca');
+      await protocolo.tecla('Escape','Escape',27);
+      assert.deepEqual(await estado(),[3,[['B1',12,7],['B2',30,19]],true,false]);
+      await protocolo.evaluar("controlZona('deshacer').click()");
+      assert.equal(await protocolo.evaluar('butacas.length'),1);
+    });
+
+    await t.test('colocacion: esquinas, arrastre de varias celdas, escenario y teclado', async () => {
+      await iniciarDiseno();
+      await elegirPieza('alternar-escenario');
+      await pulsarCelda(1,0);
+      assert.deepEqual(await protocolo.evaluar('[escenario.x,escenario.y,escenario.ancho,escenario.alto]'),[1,0,10,2]);
+      await elegirPieza('agregar-bloque');
+      await pulsarCelda(30,0);
+      assert.deepEqual(await protocolo.evaluar('bloquesFilas.map(p=>[p.x,p.y,p.geo.ancho,p.geo.alto,p.giro])'),[[29,0,2,5,270]]);
+      assert.equal((await arrastrarDesde('agregar-pista',30.5,19.5))[0],false);
+      assert.deepEqual(await protocolo.evaluar('formas.map(p=>[p.id,p.x,p.y])'),[['P1',27,16]]);
+      await elegirPieza('agregar-lados');
+      await pulsarCelda(1,19);
+      assert.deepEqual(await protocolo.evaluar('mesas.map(p=>[p.id,p.x,p.y])'),[['M1',1,17]]);
+      await protocolo.evaluar("controlZona('agregar-butaca').focus()");
+      // El boton nativo necesita el evento de caracter que rawKeyDown omite.
+      await protocolo.enviar('Input.dispatchKeyEvent',{type:'keyDown',key:'Enter',code:'Enter',windowsVirtualKeyCode:13,text:'\r'});
+      await protocolo.enviar('Input.dispatchKeyEvent',{type:'keyUp',key:'Enter',code:'Enter',windowsVirtualKeyCode:13});
+      assert.equal(await protocolo.evaluar('document.activeElement.id'),'panel-nivel');
+      await protocolo.tecla('ArrowRight','ArrowRight',39);
+      const previa = await protocolo.evaluar('[insercionDiseno.destino.x,insercionDiseno.destino.y]');
+      await protocolo.tecla('ArrowDown','ArrowDown',40);
+      await protocolo.tecla('Enter','Enter',13);
+      assert.deepEqual(await protocolo.evaluar('butacasSueltas.map(p=>[p.id,p.x,p.y])'),[['B1',previa[0],previa[1]+1]]);
+      await protocolo.evaluar("controlZona('alternar-escenario').click()");
+      assert.deepEqual(await protocolo.evaluar('[escenario.ausente,barraColocacion.hidden]'),[true,true]);
+    });
+
+    await t.test('colocacion: ampliar y colocar requiere confirmacion, se deshace y rehace en un paso', async () => {
+      await iniciarDiseno();
+      const original = await protocolo.evaluar('fotoDelPlano().firma');
+      await elegirPieza('agregar-pista');
+      await pulsarCelda(31,8);
+      assert.deepEqual(await protocolo.evaluar('[ampliarBoton.hidden,formas.length,planoEditable().siguienteForma,fotoDelPlano().firma]'),[false,0,1,original]);
+      await protocolo.evaluar("controlZona('cancelar-colocacion').click()");
+      assert.equal(await protocolo.evaluar('fotoDelPlano().firma'),original);
+      await arrastrarDesde('agregar-pista',31.5,8.5);
+      await protocolo.evaluar("controlZona('ampliar-colocar').click()");
+      const resultado = () => protocolo.evaluar('[salaActual.hoja,formas.map(p=>[p.id,p.x,p.y]),barraColocacion.hidden]');
+      assert.deepEqual(await resultado(),[{ancho:34,alto:20},[['P1',31,6]],true]);
+      await protocolo.evaluar("controlZona('deshacer').click()");
+      assert.deepEqual(await resultado(),[{ancho:30,alto:20},[],true]);
+      await protocolo.evaluar("controlZona('rehacer').click()");
+      assert.deepEqual(await resultado(),[{ancho:34,alto:20},[['P1',31,6]],true]);
+      const a = await puntoDiseno(32.5,7.5), b = await puntoDiseno(32.5,19.5);
+      await ratonDiseno('mousePressed',a);
+      await ratonDiseno('mouseMoved',b);
+      await ratonDiseno('mouseReleased',b);
+      assert.equal(await protocolo.evaluar('ampliarBoton.hidden'),false);
+      await protocolo.evaluar('ampliarBoton.click()');
+      assert.deepEqual(await resultado(),[{ancho:34,alto:22},[['P1',31,18]],true]);
+      await protocolo.evaluar("controlZona('deshacer').click()");
+      assert.deepEqual(await resultado(),[{ancho:34,alto:20},[['P1',31,6]],true]);
+    });
+
     await t.test('hoja: el papel termina en las cuatro esquinas y el exterior no admite piezas', async () => {
       await iniciarDiseno();
       assert.deepEqual(await hojaEncuadrada(), Array(6).fill(true));
@@ -2260,6 +2355,7 @@ test('interfaz: guardado, recarga, importacion, grupo, teclado y accesibilidad',
       await iniciarDiseno();
       await protocolo.evaluar(`
         controlZona('agregar-lados').click();
+        controlZona('buscar-hueco').click();
         controlZona('pieza-x').value = 4; controlZona('pieza-y').value = 3;
         controlZona('pieza-giro').value = 90; controlZona('pieza-ancho').value = 3;
         controlZona('posicion-diseno').requestSubmit();
@@ -2295,7 +2391,7 @@ test('interfaz: guardado, recarga, importacion, grupo, teclado y accesibilidad',
     await t.test('diseno: serie atomica, lazo, alineacion, distribucion y menu sobre el plano', async () => {
       await iniciarDiseno();
       await protocolo.evaluar(`
-        controlZona('agregar-butaca').click(); controlZona('serie-diseno').click();
+        controlZona('agregar-butaca').click(); controlZona('buscar-hueco').click(); controlZona('serie-diseno').click();
         controlZona('serie-copias').value = 15; controlZona('form-serie').requestSubmit();
       `);
       assert.deepEqual(await protocolo.evaluar('[butacas.length,controlZona("error-serie").hidden]'),[1,false]);
@@ -2614,12 +2710,36 @@ test('interfaz: guardado, recarga, importacion, grupo, teclado y accesibilidad',
       await emularPantalla(1280,800,false);
     });
 
+    await t.test('colocacion tactil: tocar y soltar para colocar, segundo dedo o captura perdida para cancelar', async () => {
+      await iniciarTactil();
+      await tocar('#modo-diseno');
+      await protocolo.evaluar("redibujar('mapa-en-blanco')");
+      const elegir = async () => {
+        await tocar('#abrir-herramientas');
+        await tocar('#agregar-butaca');
+        assert.deepEqual(await protocolo.evaluar('[panelTactil,!!insercionDiseno,butacas.length]'),[null,true,0]);
+      };
+      const a = await puntoDiseno(11.5,5.5), b = await puntoDiseno(15.5,8.5);
+      await elegir();
+      await dedo('touchStart',a);
+      await dedo('touchStart',a,b);
+      await dedo('touchEnd');
+      assert.deepEqual(await protocolo.evaluar('[punteros.size,!!insercionDiseno,butacas.length]'),[0,false,0]);
+      await elegir();
+      await deslizar(a,b,true);
+      await elegir();
+      await deslizar(a,b);
+      assert.deepEqual(await protocolo.evaluar('butacas.map(p=>[p.id,p.x,p.y])'),[['B1',15,8]]);
+      await emularPantalla(1440,800,false);
+    });
+
     await t.test('tactil: colocar una butaca, moverla y deshacer desde la cabecera', async () => {
       await iniciarTactil();
       await tocar('#modo-diseno');
       await protocolo.evaluar("redibujar('mapa-en-blanco')");
       await tocar('#abrir-herramientas');
       await tocar('#agregar-butaca');
+      await tocar('#buscar-hueco');
       const posicion = () => protocolo.evaluar('[panelTactil===null,butacas.map(b=>[b.id,b.x,b.y])]');
       assert.deepEqual(await posicion(),[true,[['B1',1,0]]]);
       await deslizar(await centroTactil('.pieza[data-pieza=B1]'),await puntoDiseno(6.5,4.5));

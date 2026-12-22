@@ -48,6 +48,7 @@ controlZona('limpiar-piezas').onclick = () => {
 };
 
 function elegirModoDiseno(lazo) {
+  cerrarColocacion();
   if (!construyendo()) abrirSeccionEditor('mesas');
   gestoTactil = 'elegir';
   cerrarPanelTactil();
@@ -253,8 +254,14 @@ function actualizarDiseno() {
   actualizarIndicadorDiseno();
   controlZona('seleccionar-diseno').setAttribute('aria-pressed', String(construyendo() && !usandoLazo));
   controlZona('lazo-diseno').setAttribute('aria-pressed', String(usandoLazo));
-  controlZona('alternar-escenario').querySelector('span').textContent = escenario.ausente ? 'Añadir escenario' : 'Quitar escenario';
-  controlZona('alternar-escenario').disabled = posicionesFijas.has('escenario') && !escenario.ausente;
+  const botonEscenario = controlZona('alternar-escenario');
+  botonEscenario.querySelector('span').textContent = escenario.ausente ? 'Añadir escenario' : 'Quitar escenario';
+  botonEscenario.disabled = posicionesFijas.has('escenario') && !escenario.ausente;
+  if (escenario.ausente) botonEscenario.dataset.crear = 'escenario';
+  else {
+    delete botonEscenario.dataset.crear;
+    botonEscenario.removeAttribute('aria-pressed');
+  }
   controlZona('sin-piezas').hidden = Boolean(grupo.length);
   controlZona('datos-pieza').hidden = !grupo.length;
   controlZona('limpiar-piezas').hidden = !grupo.length && !banda;
@@ -395,12 +402,15 @@ function referenciasDiseno(excluir) {
   return { x, y };
 }
 
-function alinearSombra(guias, geo, x, y) {
+function alinearSombra(guias, geo, x, y, dentroDeHoja = false) {
   trazosDiseno.replaceChildren();
   const mostrar = controlZona('guias-diseno').checked;
   const iman = controlZona('iman-diseno').checked;
   function ajustar(inicio, largo, eje) {
     for (const delta of iman ? [0, -1, 1] : [0]) {
+      const minimo = eje === 'x' ? 1 : 0;
+      const limite = minimo + (eje === 'x' ? salaActual.hoja.ancho : salaActual.hoja.alto);
+      if (dentroDeHoja && (inicio + delta < minimo || inicio + delta + largo > limite)) continue;
       for (const borde of [inicio + delta, inicio + largo + delta]) {
         if (!guias[eje].has(borde)) continue;
         const v = borde * PASO;
@@ -419,6 +429,7 @@ const bibliotecaDiseno = controlZona('biblioteca-diseno');
 let insercionDiseno = null;
 let omitirClicDiseno = null;
 function plantillaPieza(tipo) {
+  if (tipo === 'escenario') return { id: 'escenario', tipo, ancho: Math.min(10, salaActual.hoja.ancho), alto: 2 };
   if (tipo === 'bloque') return { id: 'F1', tipo: 'filas', ancho: 5, filas: 2, giro: 0 };
   if (tipo === 'butaca') return { id: 'B1', tipo: 'butaca', giro: 0 };
   if (tipo === 'pista' || tipo === 'forma-barra') {
@@ -429,78 +440,250 @@ function plantillaPieza(tipo) {
   return { id: 'M1', ...ESTILOS[tipo], giro: 0 };
 }
 
-function preverInsercion(e) {
-  const a = insercionDiseno;
-  if (!a || a.pointerId !== e.pointerId) return;
-  const r = svg.getBoundingClientRect();
+const barraColocacion = controlZona('colocacion');
+const buscarHuecoBoton = controlZona('buscar-hueco');
+const ampliarBoton = controlZona('ampliar-colocar');
+let ampliacionPendiente = null;
+
+function informarColocacion(titulo, detalle, invalida = false) {
+  barraColocacion.hidden = false;
+  barraColocacion.classList.toggle('invalida', invalida);
+  controlZona('pieza-colocacion').textContent = titulo;
+  controlZona('detalle-colocacion').textContent = detalle;
+  buscarHuecoBoton.hidden = !insercionDiseno?.manual || Boolean(ampliacionPendiente);
+  ampliarBoton.hidden = !ampliacionPendiente;
+}
+
+function cerrarColocacion() {
+  if (!insercionDiseno && !ampliacionPendiente) return;
+  insercionDiseno?.boton.setAttribute('aria-pressed', 'false');
+  insercionDiseno = null;
+  ampliacionPendiente = null;
+  svg.classList.remove('colocando', 'ampliacion-pendiente');
+  barraColocacion.hidden = true;
   detenerGuias();
-  a.destino = null;
-  if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) {
-    sombra.classList.add('oculta');
-    return;
+  sombra.classList.add('oculta');
+}
+
+function ofrecerAmpliacion(destinos, nueva) {
+  const plano = planoEditable();
+  const mayor = ampliacionParaColocar(plano, salaActual, destinos, nueva);
+  if (!mayor) return false;
+  ampliacionPendiente = { destinos, nueva, plano, sala: salaActual };
+  svg.classList.add('ampliacion-pendiente');
+  informarColocacion('Se necesitan ' + mayor.hoja.ancho + ' × ' + mayor.hoja.alto + ' celdas',
+    'La hoja crecerá al confirmar.');
+  return true;
+}
+
+// Hasta confirmar, el ID de la plantilla solo identifica su familia.
+function confirmarInsercion(plano, destino) {
+  if (esEscenario(destino)) {
+    plano.escenario = configDeEscenario(destino);
+    confirmarCopias({ plano, ids: ['escenario'] });
+  } else {
+    const { id } = registrarPiezaNueva(plano, destino);
+    confirmarCopias({ plano, ids: [id] });
   }
+}
+
+ampliarBoton.onclick = () => {
+  const oferta = ampliacionPendiente;
+  if (!oferta) return;
+  cerrarColocacion();
+  const { destinos, nueva, plano, sala } = oferta;
+  if (!construyendo() || sala !== salaActual || plano !== planoEditable() ||
+      (!nueva && destinos.some(p => posicionesFijas.has(p.id)))) return;
+  const mayor = ampliacionParaColocar(plano, sala, destinos, nueva);
+  if (!mayor) return anunciar('El destino ha cambiado. Vuelve a elegirlo.');
+  if (nueva) confirmarInsercion(mayor, destinos[0]);
+  else {
+    for (const p of destinos) {
+      const config = esEscenario(p) ? mayor.escenario : configEnPlano(mayor, p.id);
+      config.x = p.x;
+      config.y = p.y;
+    }
+    planos[tipoActual] = mayor;
+    regenerar('Hoja ampliada y selección movida.', undefined, { movimiento: true });
+  }
+  calcularEncuadre();
+  anunciar('Hoja ampliada a ' + mayor.hoja.ancho + ' × ' + mayor.hoja.alto + ' celdas.');
+};
+
+function iniciarInsercion(boton, pointerId = null) {
+  const base = plantillaPieza(boton.dataset.crear);
+  const manual = pointerId === null;
+  const geo = huellaDe(base);
+  const nombre = boton.querySelector('span').textContent;
+  insercionDiseno = { boton, base, geo, nombre, manual, pointerId, sala: salaActual };
+  if (!manual) return;
+  cerrarPanelTactil(false);
+  boton.setAttribute('aria-pressed', 'true');
+  svg.classList.add('colocando');
+  controlZona('panel-nivel').focus({ preventScroll: true });
+  informarColocacion(nombreInsercion(insercionDiseno), editorCompacto() ? 'Toca una celda de la hoja.' : 'Elige una celda o usa las flechas y Enter.');
+}
+
+const nombreInsercion = a => a.nombre + ' · ' + a.geo.ancho + ' × ' + a.geo.alto;
+
+function mostrarInsercion(a, punto, porCelda) {
   if (!a.iniciada) {
-    construirSombra([{ geo: a.geo }]);
     a.iniciada = true;
     a.ocupadas = celdasOcupadas(null);
     a.guias = referenciasDiseno(new Set());
   }
-  desplazarEnBorde(e, preverInsercion);
-  const c = celdaBajo(e);
-  const { x, y } = alinearSombra(a.guias, a.geo, c.x - Math.floor(a.geo.ancho / 2), c.y - Math.floor(a.geo.alto / 2));
-  if (!Number.isFinite(x) || !Number.isFinite(y)) return;
+  // El giro puede intercambiar ancho y alto. Encajar la huella ya orientada.
+  if (esBloqueFilas(a.base)) {
+    const giro = giroHaciaEscenario(punto.x + .5, punto.y + .5);
+    if (giro !== a.base.giro) {
+      a.base.giro = giro;
+      a.geo = huellaDe(a.base);
+    }
+  }
+  const origen = porCelda ? origenDeInsercion(salaActual, a.geo, punto) : punto;
+  const ajustar = porCelda && !fueraDeSala(salaActual, punto.x, punto.y);
+  const { x, y } = ajustar ? alinearSombra(a.guias, a.geo, origen.x, origen.y, true) : origen;
+  if (esButacaSuelta(a.base)) a.base.giro = giroHaciaEscenario(x + .5, y + .5);
+  const cambioGiro = !a.destino || a.destino.giro !== a.base.giro;
+  if (!cambioGiro && a.destino.x === x && a.destino.y === y) return;
   a.destino = { ...a.base, x, y };
-  if (esButacaSuelta(a.base)) a.destino.giro = giroHaciaEscenario(x + .5, y + .5);
+  if (cambioGiro) construirSombra([{ geo: huellaDe(a.destino) }]);
   a.motivo = motivoDeAforo(butacas.length + a.geo.lugares.length) || motivoNoCabe(salaActual, a.ocupadas, a.destino);
   sombra.setAttribute('transform', 'translate(' + x * PASO + ' ' + y * PASO + ')');
   sombra.classList.toggle('invalida', Boolean(a.motivo));
   sombra.classList.remove('oculta');
+  informarColocacion(nombreInsercion(a), a.motivo ? 'No cabe. ' + a.motivo[0].toUpperCase() + a.motivo.slice(1) + '.'
+    : 'Columna ' + x + ' · Fila ' + y, Boolean(a.motivo));
+}
+
+function ocultarDestino(a) {
+  detenerGuias();
+  a.destino = null;
+  sombra.classList.add('oculta');
+  if (a.manual) informarColocacion(nombreInsercion(a), 'Elige una celda en la hoja.');
+  else barraColocacion.hidden = true;
+}
+
+function preverInsercion(e) {
+  const a = insercionDiseno;
+  if (!a || (a.pointerId !== null && a.pointerId !== e.pointerId)) return;
+  const r = svg.getBoundingClientRect();
+  if (!r.width || !r.height || e.clientX < r.left || e.clientX >= r.right || e.clientY < r.top || e.clientY >= r.bottom) {
+    ocultarDestino(a);
+    return;
+  }
+  detenerGuias();
+  if (a.pointerId !== null) desplazarEnBorde(e, preverInsercion);
+  mostrarInsercion(a, celdaBajo(e), true);
+}
+
+function colocarDestino(a) {
+  if (!construyendo() || a.sala !== salaActual) return cerrarColocacion();
+  if (!a.destino) return;
+  const { destino, motivo } = a;
+  if (motivo) {
+    if (ofrecerAmpliacion([destino], true)) {
+      a.boton.setAttribute('aria-pressed', 'false');
+      insercionDiseno = null;
+      svg.classList.remove('colocando');
+      return;
+    }
+    if (!a.manual) cerrarColocacion();
+    anunciar('No se pudo colocar. La pieza ' + motivo + '.');
+    return;
+  }
+  cerrarColocacion();
+  confirmarInsercion(copiarPlano(planoEditable()), destino);
 }
 
 function terminarInsercion(e) {
   const a = insercionDiseno;
-  if (!a || (e?.pointerId !== undefined && e.pointerId !== a.pointerId)) return;
-  if (a.iniciada && e?.type === 'pointerup') preverInsercion(e);
-  insercionDiseno = null;
+  if (!a || (e && e.pointerId !== a.pointerId)) return;
+  if (!a.manual) omitirClicDiseno = a.boton;
+  if (e?.type !== 'pointerup') return cerrarColocacion();
+  if (!a.manual && !a.iniciada) {
+    if (a.boton.contains(document.elementFromPoint(e.clientX,e.clientY))) omitirClicDiseno = null;
+    cerrarColocacion();
+    return;
+  }
+  preverInsercion(e);
   detenerGuias();
-  sombra.classList.add('oculta');
-  if (!a.iniciada && e?.type === 'pointerup') return;
-  // La captura devuelve tambien el clic al boton tras soltar en el plano.
-  omitirClicDiseno = a.boton;
-  if (!a.destino || e?.type !== 'pointerup' || !construyendo()) return;
-  if (a.motivo) return anunciar('No se pudo colocar. La pieza ' + a.motivo + '.');
-  const plano = copiarPlano(planoEditable());
-  const tipo = listaDeId(a.base.id);
-  const id = nuevoIdDe(plano, tipo);
-  plano[tipo.lista].push({ ...a.destino, id });
-  confirmarCopias({ plano, ids: [id] });
+  a.pointerId = null;
+  if (!a.destino && !a.manual) cerrarColocacion();
+  else colocarDestino(a);
 }
+
 bibliotecaDiseno.addEventListener('pointerdown', e => {
   omitirClicDiseno = null;
-  if (editorCompacto() && e.pointerType === 'touch') return;
   const boton = e.target.closest('[data-crear]');
-  if (!boton || e.button !== 0 || insercionDiseno || arrastreMesa) return;
-  if (!construyendo()) elegirModoDiseno(false);
-  const base = plantillaPieza(boton.dataset.crear);
-  insercionDiseno = { boton, base, geo: huellaDe(base), pointerId: e.pointerId };
+  if (!boton || e.button !== 0 || punteros.size || insercionDiseno?.manual ||
+      (editorCompacto() && e.pointerType === 'touch')) return;
+  if (!construyendo() || usandoLazo) elegirModoDiseno(false);
+  iniciarInsercion(boton, e.pointerId);
   boton.setPointerCapture(e.pointerId);
 });
 bibliotecaDiseno.addEventListener('click', e => {
-  if (e.detail && omitirClicDiseno?.contains(e.target)) {
-    e.stopImmediatePropagation();
-    e.preventDefault();
+  const boton = e.target.closest('[data-crear]');
+  if (!boton || punteros.size) return;
+  if (e.detail && omitirClicDiseno === boton) {
     omitirClicDiseno = null;
     return;
   }
-  if (e.target.closest('[data-crear]') && !construyendo()) elegirModoDiseno(false);
-}, true);
+  const misma = insercionDiseno?.boton === boton;
+  cerrarColocacion();
+  if (misma) return;
+  elegirModoDiseno(false);
+  iniciarInsercion(boton);
+});
 bibliotecaDiseno.addEventListener('pointermove', preverInsercion);
 for (const evento of ['pointerup', 'pointercancel', 'lostpointercapture']) bibliotecaDiseno.addEventListener(evento, terminarInsercion);
+
+buscarHuecoBoton.onclick = () => {
+  if (!insercionDiseno?.manual || !construyendo()) return;
+  const tipo = insercionDiseno.boton.dataset.crear;
+  cerrarColocacion();
+  if (tipo === 'escenario') buscarHuecoEscenario();
+  else if (tipo === 'pista' || tipo === 'forma-barra') agregarFormaNueva(tipo === 'pista' ? 'pista' : 'barra');
+  else if (tipo === 'butaca') conTopeDeAforo(agregarButacaNueva);
+  else if (tipo === 'bloque') conTopeDeAforo(agregarBloqueNuevo);
+  else conTopeDeAforo(() => agregarMesaNueva(tipo));
+};
+
+controlZona('cancelar-colocacion').onclick = () => {
+  cancelarPunteros();
+  anunciar('Colocación cancelada.');
+  controlZona('panel-nivel').focus({ preventScroll: true });
+};
+
+document.addEventListener('pointerdown', e => {
+  if (barraColocacion.contains(e.target) || punteros.size) return;
+  if (ampliacionPendiente || (insercionDiseno?.manual && !svg.contains(e.target) && !e.target.closest('[data-crear]'))) cerrarColocacion();
+}, true);
+
+svg.addEventListener('pointerleave', () => {
+  if (insercionDiseno?.manual && insercionDiseno.pointerId === null) ocultarDestino(insercionDiseno);
+});
+
 document.addEventListener('keydown', e => {
-  if (e.key === 'Escape' && insercionDiseno) {
+  if (e.key === 'Escape' && (insercionDiseno || ampliacionPendiente)) {
     e.preventDefault();
-    terminarInsercion();
+    cancelarPunteros();
+    anunciar('Colocación cancelada.');
+    return;
   }
+  const a = insercionDiseno;
+  if (!a?.manual || a.pointerId !== null || e.target !== controlZona('panel-nivel')) return;
+  const flecha = FLECHAS[e.key];
+  if (!flecha && e.key !== 'Enter') return;
+  e.preventDefault();
+  if (e.key === 'Enter' && a.destino) return colocarDestino(a);
+  const centro = { x: Math.floor((vista.x + vista.w/2)/PASO), y: Math.floor((vista.y + vista.h/2)/PASO) };
+  const p = a.destino || origenDeInsercion(salaActual, a.geo, centro);
+  const x = Math.max(1, Math.min(LADO_MAXIMO_HOJA, p.x + (flecha?.dx || 0)));
+  const y = Math.max(0, Math.min(Math.max(salaActual.hoja.alto, LADO_MAXIMO_HOJA) - 1, p.y + (flecha?.dy || 0)));
+  detenerGuias();
+  mostrarInsercion(a, { x, y }, false);
+  asegurarVisible({ x, y, w: a.geo.ancho, h: a.geo.alto });
 });
 
 // ---- Copias locales. Conservar una instantanea de la seleccion, incluso tras moverla.

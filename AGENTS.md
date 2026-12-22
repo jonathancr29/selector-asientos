@@ -540,7 +540,14 @@ comentarios `// ----`.
   (`P`) y butacas sueltas (`B`). Copiar, reanclar, duplicar, crear y buscar su lista (`listaDeId`)
   salen de ahí; ninguna función toca `plano.siguiente` ni empuja a `plano.mesas` a mano. Si añades un tipo de pieza, agrégalo a la tabla y a `piezaPorId`, `primeraPiezaQueNoCabe`,
   `dibujarPiezas`, `planoDesdeSala`, `mapaDesdePlano` y `validarMapa`.
-- **Agregar una pieza pasa por `agregarPiezaNueva(prefijo, base, sinSitio, colocar)`:** saca el id y
+- **Colocación directa.** `origenDeInsercion` ajusta la huella orientada solo si la celda está
+  dentro de la hoja. Mantén el exterior fuera del ajuste magnético. La sombra y la oferta
+  de ampliación son transitorias. `ampliacionParaColocar` comprueba el grupo entero,
+  con los pasillos originales, y solo excluye del índice las piezas que se mueven. Nunca
+  excluyas un ID provisional de la biblioteca. Al confirmar, vuelve a comprobar el plano y
+  el nivel y registra todo en un paso. Al cancelar o perder la captura no consumas IDs.
+  La creación directa y la automática comparten `registrarPiezaNueva` para las piezas con ID.
+- **Buscar hueco pasa por `agregarPiezaNueva(prefijo, base, sinSitio, colocar)`:** saca el id y
   el contador de `LISTAS_DE_PIEZAS` con `nuevoIdDe`, busca el primer hueco libre y, si cabe, guarda
   la pieza en su lista y la deja seleccionada; devuelve `{ id, sitio }`, o `null` tras decir por que
   no cabia. **El contador solo avanza si cupo**, asi que un intento fallido no quema un id. Lo propio
